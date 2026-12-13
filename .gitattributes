@@ -1,0 +1,3 @@
+# The verbatim user request has a space at the end of the line
+# that starts with "As in the Unison programming language, changing".
+design/DESIGN.md whitespace=-blank-at-eol
