@@ -1,4 +1,4 @@
-/* Keccak-256: the Keccak-f[1600] permutation with rate 136 bytes. Lanes
+/* Keccak-f[1600] with a rate of 136 or 104 bytes. Lanes
  * are read and written little-endian byte by byte, so the result does not
  * depend on the byte order of the host. */
 #include "keccak.h"
@@ -62,19 +62,45 @@ static void absorb(uint64_t state[25], size_t offset, unsigned value) {
   state[offset / 8] ^= (uint64_t)(value & 0xffu) << (8 * (offset % 8));
 }
 
-void keccak256(const unsigned char *data, size_t size, unsigned char digest[32]) {
+static void hash(const unsigned char *data, size_t size, unsigned char *digest, size_t rate, size_t width) {
   uint64_t state[25] = {0};
-  size_t full = size - size % KECCAK_RATE;
-  for (size_t block = 0; block < full; block += KECCAK_RATE) {
-    for (size_t i = 0; i < KECCAK_RATE; i++)
-      absorb(state, i, data[block + i]);
+  size_t full = 0;
+  while (size - full >= rate) {
+    for (size_t i = 0; i < rate; i++)
+      absorb(state, i, data[full + i]);
     permute(state);
+    full += rate;
   }
   for (size_t i = full; i < size; i++)
     absorb(state, i - full, data[i]);
   absorb(state, size - full, 0x01u);
-  absorb(state, KECCAK_RATE - 1, 0x80u);
+  absorb(state, rate - 1, 0x80u);
   permute(state);
-  for (size_t i = 0; i < 32; i++)
+  for (size_t i = 0; i < width; i++)
     digest[i] = (unsigned char)(state[i / 8] >> (8 * (i % 8)));
+}
+
+void keccak256(const unsigned char *data, size_t size, unsigned char digest[32]) {
+  hash(data, size, digest, KECCAK_RATE, 32);
+}
+
+void keccak384(const unsigned char *data, size_t size, unsigned char digest[48]) {
+  hash(data, size, digest, 104, 48);
+}
+
+/* Incremental pure Keccak for the streamed T4 opening. Start at zero. */
+void k384_update(K384 *s, const unsigned char *data, size_t n) {
+  for (size_t i=0;i<n;i++) {
+    absorb(s->a,s->n++,data[i]);
+    if (s->n==104) {
+      permute(s->a);
+      s->n=0;
+    }
+  }
+}
+void k384_finish(K384 *s, unsigned char digest[48]) {
+  absorb(s->a,s->n,1);
+  absorb(s->a,103,128);
+  permute(s->a);
+  for (unsigned i=0;i<48;i++) digest[i]=(unsigned char)(s->a[i/8]>>(8*(i%8)));
 }

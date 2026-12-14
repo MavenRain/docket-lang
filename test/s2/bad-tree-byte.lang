@@ -1,0 +1,2 @@
+def code : FreeMon Nat := fmEta Nat 256
+def outside : Prod Nat Flag := programInfo Nat Nat Nat Nat code

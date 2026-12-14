@@ -1,0 +1,1 @@
+def inspect : FreeMon Nat -> Prod Nat Flag := fun (code : FreeMon Nat) => programInfo Nat Nat Nat Nat code

@@ -1,0 +1,3 @@
+-- PDF page 8. An unsuccessful check has no witness.
+def failedProof : AddFits 18446744073709551615 1 := addFits 18446744073709551615 1
+def lawNoWrap : Path Nat (natAdd 18446744073709551615 1 failedProof) 0 := refl

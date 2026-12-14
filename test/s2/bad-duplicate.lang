@@ -1,0 +1,2 @@
+def same : Nat := 2
+def same : Nat := 3

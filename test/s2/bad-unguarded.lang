@@ -1,0 +1,1 @@
+def observe : Nat -> Nat := fun (stateN : Nat) => observe stateN

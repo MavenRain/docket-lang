@@ -1,0 +1,6 @@
+-- PDF pages 1 and 2. The declared type uses a computed alias.
+def Payload : Type 0 := Nat
+def Witness : Type 0 := Path Nat 3 3
+def witnessValue : Witness := refl
+def sampleValue : Payload := 3
+def lawPayload : Path Payload sampleValue 3 := refl

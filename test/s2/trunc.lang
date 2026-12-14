@@ -1,0 +1,16 @@
+-- PDF page 5. The choice of a witness stays hidden.
+def hide : Trunc1 Nat -> Trunc1 Nat :=
+  fun (t : Trunc1 Nat) => fold (fun (x : Nat) => trunc1 Nat x)
+    (fun (x y : Trunc1 Nat) => fun (i : I) => squash1 Nat x y i) t
+def lawTrunc : Path (Trunc1 Nat) (hide (trunc1 Nat 7)) (trunc1 Nat 7) := refl
+-- PDF page 2. A path method proves the proposition for all results.
+def lawHidden : Path (Trunc1 Nat) (trunc1 Nat 7) (trunc1 Nat 8) :=
+  fun (i : I) => squash1 Nat (trunc1 Nat 7) (trunc1 Nat 8) i
+def hidden : Trunc1 Nat := hide (trunc1 Nat 7)
+def hiddenField : Prod Nat (Trunc1 Nat) := pair 3 hidden
+def publicField : Nat := first hiddenField
+def lawPublic : Path Nat publicField 3 := refl
+def lawPropElim : Path ((A B : Type 0) -> isProp B -> (A -> B) -> A -> B)
+  (fun (A B : Type 0) (p : isProp B) (f : A -> B) (a : A) =>
+    truncRec A B p f (trunc1 A a))
+  (fun (A B : Type 0) (p : isProp B) (f : A -> B) (a : A) => f a) := refl

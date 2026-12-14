@@ -1,0 +1,4 @@
+-- PDF page 2. A constant path at x cannot end at an arbitrary y.
+def extract : Trunc1 Nat -> Nat :=
+  truncRec Nat Nat (fun (x y : Nat) => fun (i : I) => x) (fun (a : Nat) => a)
+def lawLeak : Path Nat (extract (trunc1 Nat 7)) 7 := refl

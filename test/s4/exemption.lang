@@ -1,0 +1,5 @@
+-- PDF pages 1 and 4 with Q10. A predicted empty reply cannot exempt dequeue.
+def takeOne : FreeMon Nat :=
+  fmCons Nat 5 (fmCons Nat 5 (fmCons Nat 3 (fmCons Nat 0 (fmEta Nat 0))))
+def lawExempt : Path (Prod Nat Flag)
+  (programInfo Nat Nat Nat (Option Nat) takeOne) (pair 2 flagNo) := refl

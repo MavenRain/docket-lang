@@ -1,0 +1,3 @@
+-- PDF page 1. Keep the two references distinct after the edit.
+def left : Nat -> Nat -> Nat := fun (x y : Nat) => x
+def lawShadow : Path (Prod Nat Nat) (pair useLeft useRight) (pair 1 2) := refl

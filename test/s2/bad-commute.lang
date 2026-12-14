@@ -1,0 +1,2 @@
+def lawSwap : Path (FreeMon Nat)
+  (fmMul Nat (fmEta Nat 2) (fmEta Nat 1)) (fmMul Nat (fmEta Nat 1) (fmEta Nat 2)) := refl

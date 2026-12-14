@@ -1,0 +1,1 @@
+def huge : Type 1000000 := Nat

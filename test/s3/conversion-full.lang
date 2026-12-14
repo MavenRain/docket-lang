@@ -1,0 +1,5 @@
+-- PDF page 1. The consumer must reject the old input.
+def InputType : Type 0 := Unit
+def ignoreInput : (X : Type 0) -> X -> Nat := fun (X : Type 0) (x : X) => 1
+def visible : Nat := ignoreInput InputType 7
+def lawVisible : Path Nat visible 1 := refl

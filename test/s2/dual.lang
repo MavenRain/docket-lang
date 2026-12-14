@@ -1,0 +1,4 @@
+-- PDF pages 5 and 6. Each observation consumes one guard.
+def stepDown : Nat -> Nat := fun (x : Nat) => natSub x 1
+def stateAt : Nat := fold stepDown 5 2
+def lawFinite : Path (Prod Nat Nat) (pair stateAt (stepDown stateAt)) (pair 3 2) := refl

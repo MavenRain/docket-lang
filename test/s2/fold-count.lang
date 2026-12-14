@@ -1,0 +1,3 @@
+-- PDF page 8. Check the value of a computed count.
+def three : Nat := fold (fun (n : Nat) => natSub n 1) 6 3
+def lawComputed : Path Nat (fold (fun (n : Nat) => natSub n 1) 5 three) 2 := refl

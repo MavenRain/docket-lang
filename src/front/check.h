@@ -5,19 +5,33 @@
 
 #include "front/core.h"
 
-#define ENTRY_PARAMS_MAX 16u
+#define ENTRY_PARAMS_MAX 32u
 
-/* An entry: a program definition of type Nat, Flag, or a function of Nat and
-   Flag arguments to a Nat or Flag result. */
+/* A scalar entry accepts Nat, Flag and U256. The result can be optional. */
 typedef struct {
   uint32_t param_count;
   int param_flag[ENTRY_PARAMS_MAX];
+  int param_word[ENTRY_PARAMS_MAX];
   int result_flag;
+  int result_option;
 } Entry;
 
 /* Checks the domain declarations, then the program, into M. Returns 1, or 0
    after a diagnostic. */
-int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag);
+/* Only a host test can select the internal mode. */
+typedef enum {
+  CHECK_GUEST,
+  CHECK_KIT
+} CheckMode;
+
+int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, CheckMode mode);
+/* Only the codebase can supply a current verdict for a resolved input. */
+typedef struct {
+  void *ctx;
+  int (*prepare)(void *, const Decl *, int *reuse);
+  int (*accept)(void *, const Decl *, Machine *);
+} CheckPlan;
+int check_planned(Arena *, const DeclList *, Machine *, Diag *, CheckMode, const CheckPlan *);
 /* Returns 1 when TYPE is the type of an entry. */
 int entry_of(Machine *m, const Value *type, Entry *out);
 /* Evaluates the definition NAME on ARGS and prints the result. Returns 0, 1

@@ -1,0 +1,79 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Docket offline T4 check",
+    "version": "1.0.0",
+    "description": "Private fixture only. Use the local command. No HTTP listener or payment service exists."
+  },
+  "servers": [{"url": "/", "description": "Relative path for offline replay only"}],
+  "paths": {
+    "/v1/verify": {
+      "post": {
+        "operationId": "verifyT4",
+        "summary": "Check one S9 proof for a supplied command and expected statement",
+        "description": "Run build/docket-verify POST /v1/verify with the binary body on stdin. Use --receipt test/s13/receipt.json for a simulation. No proof can authorize a write. No T6 or T7.",
+        "x-offline": true,
+        "x-receipt-fixture": "test/s13/receipt.json",
+        "x-quote-fixture": "test/s13/quote.json",
+        "x-price": {
+          "usd": "0.05", "scheme": "exact", "amount": "50000", "decimals": 6,
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "symbol": "USDC", "network": "eip155:84532", "payable": false,
+          "terms": "One native T4 test up to 131072 proof bytes, including refusals. No settlement or write."
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Big-endian u16 command length, S9 command with record, u16 statement length, 13-field route 4 statement, u8 ranks, u16 cells and T4 proof to EOF. Supply the current command and expected statement independently. Never send a snapshot or seed.",
+          "content": {"application/octet-stream": {"schema": {
+            "type": "string", "format": "binary", "maxLength": 134840,
+            "x-byte-limits": {"commandMin": 176, "commandMax": 1713, "statementMin": 11, "statementMax": 2048, "proofMin": 600, "proofMax": 131072},
+            "x-shape-max": {"ranks": 128, "cells": 256}
+          }}}
+        },
+        "responses": {
+          "200": {
+            "description": "Native T4 test accepted. No settlement or write.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Verdict"},
+              "example": {"kind":"T4-test","receipt":"simulated","settled":false,"verified":true,"write":false}}}
+          },
+          "400": {
+            "description": "Bad frame, public bound or route. No test.",
+            "content": {"application/json": {"example": {"kind":"bad-frame","verified":null,"write":false}}}
+          },
+          "402": {
+            "description": "Missing or mismatched fixture. Offline x402 v2 quote only. No payee. No verification.",
+            "headers": {
+              "PAYMENT-REQUIRED": {"description": "Base64 of the exact JSON body including LF", "schema": {"type": "string", "format": "byte"}},
+              "Cache-Control": {"schema": {"type": "string", "enum": ["no-store"]}}
+            },
+            "content": {"application/json": {"examples": {"quote": {"externalValue": "test/s13/quote.json"}}}}
+          },
+          "413": {
+            "description": "Body or proof exceeds the offline limit.",
+            "content": {"application/json": {"example": {"kind":"too-large","verified":null,"write":false}}}
+          },
+          "422": {
+            "description": "Native T4 test rejected the command, statement, shape or proof.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Verdict"},
+              "example": {"kind":"T4-test","receipt":"simulated","settled":false,"verified":false,"write":false}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Verdict": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind","receipt","settled","verified","write"],
+        "properties": {
+          "kind": {"type":"string","enum":["T4-test"]},
+          "receipt": {"type":"string","enum":["simulated"]},
+          "settled": {"type":"boolean","enum":[false]},
+          "verified": {"type":"boolean"},
+          "write": {"type":"boolean","enum":[false]}
+        }
+      }
+    }
+  }
+}

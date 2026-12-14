@@ -1,0 +1,3 @@
+def twice : FreeMon Nat -> FreeMon Nat := fun (xs : FreeMon Nat) => fmMul Nat xs xs
+def wide : FreeMon Nat := fold twice (fmEta Nat 0) 64
+def enormous : Nat := len Nat wide

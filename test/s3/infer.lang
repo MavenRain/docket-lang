@@ -1,0 +1,5 @@
+-- PDF page 1. Preserve the type and value of a successful read.
+def result := 7
+def previous := result
+def last := previous
+def lawInferred : Path Nat last 7 := refl

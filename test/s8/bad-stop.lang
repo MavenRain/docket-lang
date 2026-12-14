@@ -1,0 +1,5 @@
+-- PDF pages 4 to 8. A stop cannot retain a proposed head or digest.
+def finishRow : (S : Type 0) -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (tag : Nat) (old new : S) => pair tag (flagIf (natEq tag 0) new old)
+def lawBadStop : Path (Prod Nat (Prod Nat Nat))
+  (finishRow (Prod Nat Nat) 1 (pair 7 10) (pair 8 11)) (pair 1 (pair 8 11)) := refl

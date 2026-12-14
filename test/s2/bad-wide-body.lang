@@ -1,0 +1,4 @@
+-- PDF page 3. The size check also applies under the binder.
+def twice : FreeMon Nat -> FreeMon Nat := fun (w : FreeMon Nat) => fmMul Nat w w
+def deferred : Nat -> Nat := fun (n : Nat) => len Nat (fold twice (fmEta Nat n) 16)
+def lawBody : Path (Nat -> Nat) deferred deferred := refl

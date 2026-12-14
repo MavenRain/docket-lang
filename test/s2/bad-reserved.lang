@@ -1,0 +1,1 @@
+def Nat : Type 0 := Unit

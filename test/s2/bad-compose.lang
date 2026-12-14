@@ -1,0 +1,1 @@
+def conflict : Nat := hcomp Nat i1 (fun (i : I) => [ i1 -> 2, i1 -> 3 ]) 2

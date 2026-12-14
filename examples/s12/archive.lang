@@ -1,0 +1,26 @@
+def ArchiveState : Type 0 := Prod (Option Nat) (FreeMon Nat)
+def ArchiveResult : Type 0 := Prod (Sum Unit (Option Nat)) ArchiveState
+def items : FreeMon Nat := fmCons Nat 10 (fmEta Nat 20)
+
+-- Keep one key. The left tag means Occupied. The right tag carries Ok.
+def archive : ArchiveState -> ArchiveResult :=
+  fun (s : ArchiveState) =>
+    option (pair (inr none) s)
+      (fun (parts : Prod (FreeMon Nat) (FreeMon Nat)) =>
+        option (pair (inr (lookup Nat (first parts) 0))
+                     (pair (lookup Nat (first parts) 0) (second parts)))
+          (fun (old : Nat) => pair (inl unit) s) (first s))
+      (split Nat (second s) 1)
+
+-- PDF pages 4 and 7, Q5. Occupied preserves the binding and the full queue.
+def lawCollision : Path ArchiveResult (archive (pair (some 0) items))
+  (pair (inl unit) (pair (some 0) items)) := refl
+
+-- PDF pages 3 and 7. Split ends the tail with the empty word.
+def lawMove : Path ArchiveResult (archive (pair none items))
+  (pair (inr (some 10)) (pair (some 10) (fmEta Nat 20))) :=
+  fun (i : I) => pair (inr (some 10)) (pair (some 10) (fmUnitR Nat (fmEta Nat 20) i))
+
+-- PDF pages 3 and 7. Empty succeeds even if the key is in use.
+def lawNoWork : Path ArchiveResult (archive (pair (some 0) (fmUnit Nat)))
+  (pair (inr none) (pair (some 0) (fmUnit Nat))) := refl

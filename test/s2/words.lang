@@ -1,0 +1,17 @@
+-- PDF pages 2 and 3. Keep each occurrence and its position.
+def items : FreeMon Nat := fmCons Nat 2 (fmCons Nat 1 (fmCons Nat 2 (fmUnit Nat)))
+def lawMapped : Path (FreeMon Nat) (fmMap Nat Nat (fun (n : Nat) => n) items) items := refl
+def lawSubstitute : Path (FreeMon Nat) (fmBind Nat Nat (fmEta Nat) items) items := refl
+def lawAssoc : Path (FreeMon Nat)
+  (fmMul Nat (fmMul Nat items items) items) (fmMul Nat items (fmMul Nat items items)) :=
+  fun (i : I) => fmAssoc Nat items items items i
+-- PDF pages 2 and 3. The empty case and the two induction steps.
+def lawEmptyTail : Path ((A : Type 0) -> FreeMon A -> FreeMon A)
+  (fun (A : Type 0) (t : FreeMon A) => flatten A (fmUnit A) t)
+  (fun (A : Type 0) (t : FreeMon A) => t) := refl
+def lawOneTail : Path ((A : Type 0) -> A -> FreeMon A -> FreeMon A)
+  (fun (A : Type 0) (a : A) (t : FreeMon A) => flatten A (fmEta A a) t)
+  (fun (A : Type 0) (a : A) (t : FreeMon A) => fmCons A a t) := refl
+def lawMulTail : Path ((A : Type 0) -> FreeMon A -> FreeMon A -> FreeMon A -> FreeMon A)
+  (fun (A : Type 0) (x y t : FreeMon A) => flatten A (fmMul A x y) t)
+  (fun (A : Type 0) (x y t : FreeMon A) => flatten A x (flatten A y t)) := refl

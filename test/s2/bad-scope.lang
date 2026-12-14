@@ -1,0 +1,2 @@
+def escaped : Path Nat 5 5 := fun (i : I) => 5
+def outside : Nat := escaped @ i

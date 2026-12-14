@@ -1,0 +1,1 @@
+def crash : U256 := u256Div 7u (toU256 0)

@@ -6,7 +6,7 @@
 
 #define SOURCE_MAX_BYTES ((size_t)1 << 20)
 
-/* build/domain.c holds the bytes of domain/domain.lang (gen/embed.c). */
+/* build/kernel.c holds the bytes of domain/kernel.lang. */
 extern const unsigned char domain_source[];
 extern const size_t domain_source_len;
 

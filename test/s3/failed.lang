@@ -1,0 +1,5 @@
+-- PDF page 1. This stale observation must fail.
+def item : Nat := 4
+def readItem : Nat := item
+def lawRead : Path (Prod Nat (Option Nat))
+  (pair readItem (some readItem)) (pair 3 (some 3)) := refl

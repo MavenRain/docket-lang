@@ -1,0 +1,12 @@
+def view : Nat -> Nat -> Prod (Option Nat) (FreeMon Nat) :=
+  fun (value front : Nat) => pair (some value) (fmEta Nat front)
+def observe : Prod (Option Nat) (FreeMon Nat) -> Prod (Option Nat) (FreeMon Nat) :=
+  fun (s : Prod (Option Nat) (FreeMon Nat)) => pair (first s) (fmMul Nat (second s) (second s))
+
+-- PDF pages 2 to 4 and 7. Rename both binders without changing the result.
+def lawNames : Path (Nat -> Nat -> Prod (Option Nat) (FreeMon Nat)) view
+  (fun (key item : Nat) => pair (some key) (fmEta Nat item)) := refl
+
+-- PDF pages 1 and 3. Both views retain presence, order and a duplicate.
+def lawViews : Path (Prod (Option Nat) (FreeMon Nat))
+  (observe (view 0 10)) (pair (some 0) (fmCons Nat 10 (fmEta Nat 10))) := refl

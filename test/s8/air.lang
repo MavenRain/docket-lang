@@ -1,0 +1,45 @@
+def readRank : Nat -> Option Nat -> Option Nat -> Option Nat :=
+  fun (hit : Nat) (old new : Option Nat) => flagIf (natEq hit 1) new old
+def finishRow : (S : Type 0) -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (tag : Nat) (old new : S) => pair tag (flagIf (natEq tag 0) new old)
+def jump : Nat -> Nat -> Nat -> Nat -> Nat :=
+  fun (stop present l r : Nat) => flagIf (natEq stop 0) (flagIf (natEq present 1) r l) 128
+def reason : Nat -> Nat -> Nat -> Nat :=
+  fun (guard hit full : Nat) =>
+    flagIf (natEq full 1) 2 (flagIf (natEq guard 1) hit 0)
+-- The one and two address cycles of the examples.
+def ringNext : Nat -> Nat -> Nat :=
+  fun (c h : Nat) => flagIf (natEq c 1) 0 (flagIf (natEq h 0) 1 0)
+def advice : Nat -> Nat -> Nat := fun (on x : Nat) => flagIf (natEq on 1) x 0
+def publicCode : Nat -> Nat -> Nat -> Nat :=
+  fun (a b x : Nat) => flagIf (natEq a 1) 130 (flagIf (natEq b 1) 130 x)
+
+-- PDF pages 1 to 3 and 5. A new answer includes its presence bit.
+def lawReadAfterEdit : Path (Option Nat -> Nat -> Prod (Option Nat) (Option Nat))
+  (fun (old : Option Nat) (x : Nat) => pair (readRank 1 old (some x)) (readRank 0 old (some x)))
+  (fun (old : Option Nat) (x : Nat) => pair (some x) old) := refl
+def lawZero : Path (Prod (Option Nat) (Option Nat))
+  (pair (readRank 1 none (some 0)) (readRank 1 (some 0) none)) (pair (some 0) none) := refl
+-- PDF pages 4, 5 and 6. Include the full image and digest in S.
+def lawCommit : Path ((S : Type 0) -> S -> S -> Prod Nat S)
+  (fun (S : Type 0) (old new : S) => finishRow S 0 old new)
+  (fun (S : Type 0) (old new : S) => pair 0 new) := refl
+def lawRollback : Path ((S : Type 0) -> S -> S -> Prod (Prod Nat S) (Prod Nat S))
+  (fun (S : Type 0) (old new : S) => pair (finishRow S 1 old new) (finishRow S 2 old new))
+  (fun (S : Type 0) (old new : S) => pair (pair 1 old) (pair 2 old)) := refl
+-- PDF pages 3, 4, 7 and 8. A successful empty option takes the left
+-- edge. A present zero selects the payload. Neither stop has an edge.
+def lawContinuation : Path (Nat -> Nat -> Prod Nat (Prod Nat (Prod Nat Nat)))
+  (fun (l r : Nat) => pair (jump 0 0 l r) (pair (jump 0 1 l r) (pair (jump 1 1 l r) (jump 2 0 l r))))
+  (fun (l r : Nat) => pair l (pair r (pair 128 128))) := refl
+def lawGuards : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (reason 1 1 0) (pair (reason 1 0 0) (pair (reason 0 1 1) (reason 0 1 0))))
+  (pair 1 (pair 0 (pair 2 0))) := refl
+def lawWrap : Path (Prod Nat Nat) (pair (ringNext 2 1) (ringNext 2 0)) (pair 0 1) := refl
+-- PDF pages 4 and 6. Each inactive row has zero advice. Q10 still
+-- applies to the union of effects, even when the trace satisfies AIR.
+def lawPadding : Path (Nat -> Prod Nat Nat)
+  (fun (x : Nat) => pair (advice 0 x) (advice 1 x)) (fun (x : Nat) => pair 0 x) := refl
+def lawPolicy : Path (Nat -> Prod Nat (Prod Nat Nat))
+  (fun (x : Nat) => pair (publicCode 1 0 x) (pair (publicCode 0 1 x) (publicCode 0 0 x)))
+  (fun (x : Nat) => pair 130 (pair 130 x)) := refl

@@ -1,0 +1,2 @@
+def wrong : FreeMon Nat -> Nat :=
+  fun (t : FreeMon Nat) => fold (fun (n : Nat) => n) 0 (fun (x y : Nat) => x) t

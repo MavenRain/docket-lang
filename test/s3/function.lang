@@ -1,0 +1,5 @@
+-- PDF page 1. A forwarded observation must agree with its source.
+def sourceFn : Nat -> Nat := fun (x : Nat) => x
+def viaFn : Nat -> Nat := fun (x : Nat) => sourceFn x
+def viaPair : Prod Nat Nat := pair (sourceFn 1) (viaFn 2)
+def lawVia : Path (Prod Nat Nat) viaPair (pair (sourceFn 1) (sourceFn 2)) := refl

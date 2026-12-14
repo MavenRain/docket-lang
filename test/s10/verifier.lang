@@ -1,0 +1,192 @@
+-- S10 T6 EVM verifier and mandatory Q10 call checks.
+def t1Step : (S : Type 0) -> Nat -> Nat -> Nat -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (writer hasProof verified stop : Nat) (old new : S) =>
+    flagIf (natEq writer 1)
+      (flagIf (natEq hasProof 0) (pair 130 old)
+        (flagIf (natEq verified 0) (pair 139 old)
+          (flagIf (natEq stop 0) (pair 0 new) (pair stop old))))
+      (flagIf (natEq hasProof 1)
+        (flagIf (natEq verified 0) (pair 139 old) (pair 0 old))
+        (pair 0 old))
+
+def commitSlot : (S : Type 0) -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> S -> S -> S :=
+  fun (S : Type 0) (writer verified stop rootMatch replyMatch endMatch : Nat) (old new : S) =>
+    flagIf (natEq writer 1)
+      (flagIf (natEq verified 1)
+        (flagIf (natEq stop 0)
+          (flagIf (natEq rootMatch 1)
+            (flagIf (natEq replyMatch 1)
+              (flagIf (natEq endMatch 1) new old) old) old) old) old) old
+
+def t6Accept : Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat :=
+  fun (route interpVer airVer stmtOk callOk eofOk : Nat) =>
+    flagIf (natEq route 4)
+      (flagIf (natEq interpVer 1)
+        (flagIf (natEq airVer 1)
+          (flagIf (natEq stmtOk 1)
+            (flagIf (natEq callOk 1)
+              (flagIf (natEq eofOk 1) 1 0) 0) 0) 0) 0) 0
+
+def canonicalField : Nat -> Nat -> Flag :=
+  fun (modulus x : Nat) => flagIf (natLe modulus x) flagNo flagYes
+
+def challengesOk : Nat -> Nat -> Flag :=
+  fun (alpha beta : Nat) =>
+    flagIf (natEq alpha 0) flagNo (flagIf (natEq beta 0) flagNo flagYes)
+
+def noItem : Option Nat := none
+
+def archiveT6 : (S : Type 0) -> S -> S -> Nat -> Nat -> Nat -> Nat -> Nat ->
+    Prod Nat (Prod (Option Nat) S) :=
+  fun (S : Type 0) (old moved : S) (present busy hasProof verified x : Nat) =>
+    flagIf (natEq hasProof 0) (pair 130 (pair noItem old))
+      (flagIf (natEq verified 0) (pair 139 (pair noItem old))
+        (flagIf (natEq present 0) (pair 0 (pair noItem old))
+          (flagIf (natEq busy 1) (pair 1 (pair noItem old))
+            (pair 0 (pair (some x) moved)))))
+
+def admitAuth : Nat -> Nat -> Nat -> Nat :=
+  fun (admit auth verified : Nat) =>
+    flagIf (natEq admit 0) 128
+      (flagIf (natEq auth 0) 130
+        (flagIf (natEq verified 0) 139 0))
+
+def sstoreAllowed : Nat -> Nat -> Nat -> Flag :=
+  fun (mode verified stopZero : Nat) =>
+    flagIf (natEq mode 3)
+      (flagIf (natEq verified 1)
+        (flagIf (natEq stopZero 1) flagYes flagNo) flagNo) flagNo
+
+def fitsEvm : Nat -> Nat -> Nat -> Flag :=
+  fun (codeBytes stack gas : Nat) =>
+    flagIf (natLe codeBytes 24576)
+      (flagIf (natLe stack 1024)
+        (flagIf (natLe gas 30000000) flagYes flagNo) flagNo) flagNo
+
+-- PDF pages 1, 4, 6 and 7. Q10 requires T6 verification on every possible
+-- writer, including no-ops, unused arms and Occupied or Full stops.
+def lawQ10 : Path ((S : Type 0) -> S -> S ->
+    Prod (Prod Nat S) (Prod (Prod Nat S) (Prod (Prod Nat S)
+      (Prod (Prod Nat S) (Prod Nat S)))))
+  (fun (S : Type 0) (old new : S) =>
+    pair (t1Step S 1 0 0 0 old new)
+      (pair (t1Step S 1 1 0 0 old new)
+        (pair (t1Step S 1 1 1 0 old new)
+          (pair (t1Step S 1 1 1 1 old new)
+            (t1Step S 1 1 1 2 old new)))))
+  (fun (S : Type 0) (old new : S) =>
+    pair (pair 130 old)
+      (pair (pair 139 old)
+        (pair (pair 0 new)
+          (pair (pair 1 old)
+            (pair 2 old))))) := refl
+
+-- PDF pages 1, 4 and 6. Read-only calls may omit a proof, must verify
+-- any proof supplied, and never modify storage.
+def lawReadOnly : Path ((S : Type 0) -> S -> S ->
+    Prod (Prod Nat S) (Prod (Prod Nat S) (Prod Nat S)))
+  (fun (S : Type 0) (old new : S) =>
+    pair (t1Step S 0 0 0 0 old new)
+      (pair (t1Step S 0 1 1 0 old new)
+        (t1Step S 0 1 0 0 old new)))
+  (fun (S : Type 0) (old new : S) =>
+    pair (pair 0 old) (pair (pair 0 old) (pair 139 old))) := refl
+
+-- PDF pages 4, 5, 6, 7 and 8. Storage writes require writer effect,
+-- verified T6 acceptance, Ok stop tag, matching stored root, matching
+-- reply and matching end root.
+def lawGate : Path ((S : Type 0) -> S -> S ->
+    Prod S (Prod S (Prod S (Prod S (Prod S (Prod S S))))))
+  (fun (S : Type 0) (old new : S) =>
+    pair (commitSlot S 1 1 0 1 1 1 old new)
+      (pair (commitSlot S 1 0 0 1 1 1 old new)
+        (pair (commitSlot S 1 1 1 1 1 1 old new)
+          (pair (commitSlot S 1 1 2 1 1 1 old new)
+            (pair (commitSlot S 1 1 0 0 1 1 old new)
+              (pair (commitSlot S 1 1 0 1 0 1 old new)
+                (commitSlot S 1 1 0 1 1 0 old new)))))))
+  (fun (S : Type 0) (old new : S) =>
+    pair new (pair old (pair old (pair old (pair old (pair old old)))))) := refl
+
+-- PDF pages 4 and 6. T6 accepts only route 4, version 1, constraint 1,
+-- exact 13-field statement, exact call match and exact EOF.
+def lawRouteVersion : Path (Prod Nat (Prod Nat (Prod Nat
+    (Prod Nat (Prod Nat (Prod Nat Nat))))))
+  (pair (t6Accept 4 1 1 1 1 1)
+    (pair (t6Accept 7 1 1 1 1 1)
+      (pair (t6Accept 4 2 1 1 1 1)
+        (pair (t6Accept 4 1 2 1 1 1)
+          (pair (t6Accept 4 1 1 0 1 1)
+            (pair (t6Accept 4 1 1 1 0 1)
+              (t6Accept 4 1 1 1 1 0)))))))
+  (pair 1 (pair 0 (pair 0 (pair 0 (pair 0 (pair 0 0)))))) := refl
+
+-- PDF pages 5 and 6. Canonical prime field decoding rejects values at
+-- or above the modulus and rejects zero Fiat-Shamir challenges.
+def lawCanonicalField : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (canonicalField 100 99)
+    (pair (canonicalField 100 100)
+      (pair (canonicalField 100 101)
+        (pair (challengesOk 1 1) (challengesOk 0 1)))))
+  (pair flagYes (pair flagNo (pair flagNo (pair flagYes flagNo)))) := refl
+
+-- PDF page 7. Checked archive through T1 and T6: empty queue, free key,
+-- occupied stop with proof, occupied stop without proof (no exemption),
+-- and occupied stop with invalid proof.
+def lawArchiveT6 : Path ((S : Type 0) -> S -> S -> Nat ->
+    Prod (Prod Nat (Prod (Option Nat) S))
+      (Prod (Prod Nat (Prod (Option Nat) S))
+        (Prod (Prod Nat (Prod (Option Nat) S))
+          (Prod (Prod Nat (Prod (Option Nat) S))
+            (Prod Nat (Prod (Option Nat) S))))))
+  (fun (S : Type 0) (old moved : S) (x : Nat) =>
+    pair (archiveT6 S old moved 0 1 1 1 x)
+      (pair (archiveT6 S old moved 1 0 1 1 x)
+        (pair (archiveT6 S old moved 1 1 1 1 x)
+          (pair (archiveT6 S old moved 1 1 0 0 x)
+            (archiveT6 S old moved 1 1 1 0 x)))))
+  (fun (S : Type 0) (old moved : S) (x : Nat) =>
+    pair (pair 0 (pair none old))
+      (pair (pair 0 (pair (some x) moved))
+        (pair (pair 1 (pair none old))
+          (pair (pair 130 (pair none old))
+            (pair 139 (pair none old)))))) := refl
+
+-- PDF page 8. Bounded queue Full stop requires T6 and keeps old state.
+def lawFullT6 : Path ((S : Type 0) -> S -> S ->
+    Prod (Prod Nat S) (Prod (Prod Nat S) (Prod Nat S)))
+  (fun (S : Type 0) (old new : S) =>
+    pair (t1Step S 1 0 0 2 old new)
+      (pair (t1Step S 1 1 0 2 old new)
+        (t1Step S 1 1 1 2 old new)))
+  (fun (S : Type 0) (old new : S) =>
+    pair (pair 130 old) (pair (pair 139 old) (pair 2 old))) := refl
+
+-- PDF pages 4, 6 and 7. Aborting programs stay refused under Q5, and a
+-- valid proof grants no caller authority.
+def lawNoAuthority : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (admitAuth 0 1 1)
+    (pair (admitAuth 1 0 1)
+      (pair (admitAuth 1 1 0)
+        (admitAuth 1 1 1))))
+  (pair 128 (pair 130 (pair 139 0))) := refl
+
+-- PDF pages 5 and 6. Bytecode scan forbids SSTORE in read-only T1 and
+-- standalone T6, and allows it in verified T1 only when verified and Ok.
+def lawScanSstore : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (sstoreAllowed 0 1 1)
+    (pair (sstoreAllowed 2 1 1)
+      (pair (sstoreAllowed 3 0 1)
+        (pair (sstoreAllowed 3 1 0)
+          (sstoreAllowed 3 1 1)))))
+  (pair flagNo (pair flagNo (pair flagNo (pair flagNo flagYes)))) := refl
+
+-- PDF pages 4, 5 and 8. Check EIP-170 runtime size, EVM stack bound and
+-- honest block gas limit accounting.
+def lawEvmBudget : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (fitsEvm 24576 1024 30000000)
+    (pair (fitsEvm 24577 1024 30000000)
+      (pair (fitsEvm 24576 1025 30000000)
+        (pair (fitsEvm 16000 12 4000000)
+          (fitsEvm 16000 12 30000001)))))
+  (pair flagYes (pair flagNo (pair flagNo (pair flagYes flagNo)))) := refl

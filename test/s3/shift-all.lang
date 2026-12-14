@@ -1,0 +1,5 @@
+-- PDF page 1. All users must agree on the new value type.
+def result := 7u
+def previous := result
+def last := previous
+def lawInferred : Path U256 last 7u := refl

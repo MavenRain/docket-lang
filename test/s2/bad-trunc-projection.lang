@@ -1,0 +1,1 @@
+def leak : Trunc1 Nat -> Nat := fun (t : Trunc1 Nat) => truncOf t

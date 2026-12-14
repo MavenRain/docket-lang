@@ -1,0 +1,40 @@
+-- PDF pages 1, 4 and 6. Read the call and the expected projections.
+-- Model a bounded offline check. No result can publish a change.
+-- Observe status, quoted units, simulated receipt, T4 run, verdict and write.
+def Report : Type 0 := Prod Nat (Prod Nat (Prod Flag (Prod Flag (Prod (Option Flag) Flag))))
+
+def refused : Report := pair 400 (pair 0 (pair flagNo (pair flagNo (pair none flagNo))))
+def service : Flag -> Nat -> Flag -> Flag -> Report :=
+  fun (frame : Flag) (route : Nat) (receipt : Flag) (valid : Flag) =>
+    flagIf frame
+      (flagIf (natEq route 4)
+        (flagIf receipt
+          (pair (flagIf valid 200 422) (pair 0 (pair flagYes (pair flagYes (pair (some valid) flagNo)))))
+          (pair 402 (pair 50000 (pair flagNo (pair flagNo (pair none flagNo))))))
+        refused)
+      refused
+
+-- PDF pages 4 and 7. A quote or a mismatched receipt gives no result.
+def lawQuote : Path Report
+  (service flagYes 4 flagNo flagYes)
+  (pair 402 (pair 50000 (pair flagNo (pair flagNo (pair none flagNo))))) := refl
+
+-- PDF pages 4 to 6. A bad frame cannot reach the proof check.
+def lawFrame : Path Report
+  (service flagNo 4 flagYes flagYes)
+  (pair 400 (pair 0 (pair flagNo (pair flagNo (pair none flagNo))))) := refl
+
+-- PDF pages 4 and 6. Reject another route even with a receipt and verdict.
+def lawRoute : Path Report
+  (service flagYes 7 flagYes flagYes)
+  (pair 400 (pair 0 (pair flagNo (pair flagNo (pair none flagNo))))) := refl
+
+-- PDF pages 4, 6 and 7. A receipt alone cannot establish either projection.
+def lawRefusal : Path Report
+  (service flagYes 4 flagYes flagNo)
+  (pair 422 (pair 0 (pair flagYes (pair flagYes (pair (some flagNo) flagNo))))) := refl
+
+-- PDF pages 1, 4, 6 to 8. This verdict does not replace T6 or preflight.
+def lawAccept : Path Report
+  (service flagYes 4 flagYes flagYes)
+  (pair 200 (pair 0 (pair flagYes (pair flagYes (pair (some flagYes) flagNo))))) := refl

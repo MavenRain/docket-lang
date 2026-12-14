@@ -1,0 +1,1 @@
+def Witness : Type 0 := Path Nat 3 4

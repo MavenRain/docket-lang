@@ -1,0 +1,7 @@
+-- PDF pages 2 and 3. Flatten the word by a fold into functions on tails.
+def demo : FreeMon Nat := fmMul Nat (fmMul Nat (fmEta Nat 2) (fmEta Nat 1)) (fmEta Nat 2)
+def spine : FreeMon Nat := fmCons Nat 2 (fmCons Nat 1 (fmCons Nat 2 (fmUnit Nat)))
+def lawRebuild : Path (Prod (FreeMon Nat) (FreeMon Nat))
+  (pair (rebuild Nat (flatten Nat demo)) (rebuild Nat (flatten Nat spine))) (pair spine spine) := refl
+def lawFlatten : Path (FreeMon Nat -> FreeMon Nat)
+  (flatten Nat demo) (fun (t : FreeMon Nat) => fmCons Nat 2 (fmCons Nat 1 (fmCons Nat 2 t))) := refl

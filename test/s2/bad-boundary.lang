@@ -1,0 +1,2 @@
+-- The body has value 2 at the right end.
+def wrongEnd : Path Nat 2 3 := fun (i : I) => 2

@@ -1,0 +1,4 @@
+-- PDF page 3. Count both copies of a shared subtree.
+def twice : FreeMon Nat -> FreeMon Nat := fun (w : FreeMon Nat) => fmMul Nat w w
+def hiddenPair : Prod Nat (FreeMon Nat) := pair 0 (fold twice (fmEta Nat 7) 16)
+def lawPair : Path Nat (first hiddenPair) 0 := refl

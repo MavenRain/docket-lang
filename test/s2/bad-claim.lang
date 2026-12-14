@@ -1,0 +1,2 @@
+-- A different right end cannot follow by reflexivity.
+def lawWrong : Path Nat 2 3 := refl

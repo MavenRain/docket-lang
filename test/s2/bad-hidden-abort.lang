@@ -1,0 +1,6 @@
+def byte : Nat -> FreeMon Nat -> FreeMon Nat := fmCons Nat
+def someArm : FreeMon Nat := byte 2 (byte 9 (fmUnit Nat))
+def arms : FreeMon Nat := byte 3 (byte 0 (byte 128 someArm))
+def body : FreeMon Nat := byte 8 (byte 8 (byte 0 arms))
+def tree : FreeMon Nat := byte 10 (byte 6 body)
+def hidden : Prod Nat Flag := programInfo Nat Nat Nat Unit tree

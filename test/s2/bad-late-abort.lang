@@ -1,0 +1,2 @@
+def hidden : Option Nat -> Option Nat :=
+  fun (x : Option Nat) => bind x (fun (n : Nat) => abort)

@@ -1,0 +1,1 @@
+def quotient : Nat -> Nat := fun (d : Nat) => natDiv 1 d

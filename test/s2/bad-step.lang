@@ -1,0 +1,1 @@
+def stuck : Nat := fold (fun (n : Nat) => some n) 1 2

@@ -1,0 +1,1 @@
+def over : U256 -> U256 := fun (x : U256) => u256Add x 1u fits

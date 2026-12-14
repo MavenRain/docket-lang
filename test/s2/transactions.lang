@@ -1,0 +1,30 @@
+-- PDF page 4. Finish once after the entire reference action.
+def Snapshot : Type 0 := Prod Nat Nat
+def MaybeReply : Type 0 := Option Nat
+def ResultState : Type 0 := Prod (Option MaybeReply) Snapshot
+def old : Snapshot := pair 4 9
+def tentative : Snapshot := pair 8 0
+def finish : Snapshot -> Option (Prod MaybeReply Snapshot) -> ResultState :=
+  fun (s : Snapshot) (z : Option (Prod MaybeReply Snapshot)) =>
+    option (pair none s) (fun (v : Prod MaybeReply Snapshot) => pair (some (first v)) (second v)) z
+def saved : Option Snapshot := some tentative
+def lawRollback : Path ResultState
+  (finish old (bind saved (fun (s : Snapshot) => none))) (pair none old) := refl
+def lawEmpty : Path ResultState (finish old (some (pair none old))) (pair (some none) old) := refl
+-- PDF pages 4, 7 and 8. The left tag means Occupied. The right tag means Full.
+def Stop : Type 0 := Sum Unit Unit
+def Attempt : Type 0 := Sum Stop Snapshot
+def stopped : Stop -> Snapshot -> Attempt := fun (why : Stop) (s : Snapshot) => inl why
+def finishCheck : Snapshot -> Attempt -> Prod (Option Stop) Snapshot :=
+  fun (s : Snapshot) (v : Attempt) =>
+    either (fun (why : Stop) => pair (some why) s) (fun (t : Snapshot) => pair none t) v
+def lawStops : Path (Prod (Prod (Option Stop) Snapshot) (Prod (Option Stop) Snapshot))
+  (pair (finishCheck old (stopped (inl unit) tentative)) (finishCheck old (stopped (inr unit) tentative)))
+  (pair (pair (some (inl unit)) old) (pair (some (inr unit)) old)) := refl
+-- PDF page 4. An intervening reply must not capture the item.
+def useReply : MaybeReply -> Nat -> Prod MaybeReply Nat :=
+  fun (reply : MaybeReply) (key : Nat) => pair reply key
+def lawReply : Path (Prod MaybeReply Nat) (useReply (some 17) 6) (pair (some 17) 6) := refl
+def lawSubstitution : Path (MaybeReply -> Nat -> Prod MaybeReply Nat)
+  (fun (reply : MaybeReply) (next : Nat) => useReply reply next)
+  (fun (item : MaybeReply) (k : Nat) => pair item k) := refl

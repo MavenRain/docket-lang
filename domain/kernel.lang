@@ -1,0 +1,78 @@
+-- PDF pages 1, 2 and 5. These definitions state structural rules only.
+def isProp : (A : Type 0) -> Type 0 :=
+  fun (A : Type 0) => (x y : A) -> Path A x y
+def isSet : (A : Type 0) -> Type 0 :=
+  fun (A : Type 0) => (x y : A) -> isProp (Path A x y)
+def transport : (A B : Type 0) -> Path (Type 0) A B -> A -> B :=
+  fun (A B : Type 0) (p : Path (Type 0) A B) (x : A) => transp (fun (i : I) => p @ i) i0 x
+
+-- PDF pages 1 and 4. Relate the two kit types to their definitions.
+def Opt : Type 0 -> Type 0 := fun (A : Type 0) => Sum Unit A
+def toOpt : (A : Type 0) -> Option A -> Opt A :=
+  fun (A : Type 0) (x : Option A) => option (inl unit) (fun (a : A) => inr a) x
+def fromOpt : (A : Type 0) -> Opt A -> Option A :=
+  fun (A : Type 0) (x : Opt A) => either (fun (u : Unit) => none) (fun (a : A) => some a) x
+def Product : Type 0 -> Type 0 -> Type 0 :=
+  fun (A B : Type 0) => Sigma (x : A) B
+def toProduct : (A B : Type 0) -> Prod A B -> Product A B :=
+  fun (A B : Type 0) (p : Prod A B) => pack (first p) (second p)
+def fromProduct : (A B : Type 0) -> Product A B -> Prod A B :=
+  fun (A B : Type 0) (p : Product A B) => pair (witness p) (payload p)
+
+family Trunc1 (A : Type 0) := trunc1 (truncOf : A)
+  | squash1 (squashFrom : Trunc1 A) (squashTo : Trunc1 A) (i : I)
+    [ ~i -> squashFrom, i -> squashTo ]
+
+-- PDF page 2. The proof for the result type supplies the path method.
+def truncRec : (A B : Type 0) -> isProp B -> (A -> B) -> Trunc1 A -> B :=
+  fun (A B : Type 0) (p : isProp B) (f : A -> B) (t : Trunc1 A) =>
+    fold (fun (a : A) => f a) (fun (x y : B) => fun (i : I) => p x y @ i) t
+
+family FreeMon (A : Type 0) := fmEta (fmEtaOf : A)
+  | fmUnit
+  | fmMul (fmLeft : FreeMon A) (fmRight : FreeMon A)
+  | fmAssoc (fmAssocX : FreeMon A) (fmAssocY : FreeMon A) (fmAssocZ : FreeMon A) (i : I)
+    [ ~i -> fmMul A (fmMul A fmAssocX fmAssocY) fmAssocZ, i -> fmMul A fmAssocX (fmMul A fmAssocY fmAssocZ) ]
+  | fmUnitL (fmUnitLOf : FreeMon A) (i : I)
+    [ ~i -> fmMul A (fmUnit A) fmUnitLOf, i -> fmUnitLOf ]
+  | fmUnitR (fmUnitROf : FreeMon A) (i : I)
+    [ ~i -> fmMul A fmUnitROf (fmUnit A), i -> fmUnitROf ]
+  | fmSquash (fmFrom : FreeMon A) (fmTo : FreeMon A) (fmPathL : Path (FreeMon A) fmFrom fmTo) (fmPathR : Path (FreeMon A) fmFrom fmTo) (i : I) (j : I)
+    [ ~i -> fmPathL @ j, i -> fmPathR @ j, ~j -> fmFrom, j -> fmTo ]
+def fmCons : (A : Type 0) -> A -> FreeMon A -> FreeMon A :=
+  fun (A : Type 0) (a : A) (xs : FreeMon A) => fmMul A (fmEta A a) xs
+def fmIsSet : (A : Type 0) -> isSet (FreeMon A) :=
+  fun (A : Type 0) (x : FreeMon A) (y : FreeMon A) (p : Path (FreeMon A) x y) (q : Path (FreeMon A) x y) => fun (i : I) => fun (j : I) => fmSquash A x y p q i j
+-- The universal property: a map from A into a monoid M that is a set
+-- extends to FreeMon A. The fold cases are the laws of M.
+def fmFold : (A : Type 0) -> (M : Type 0) -> isSet M -> (e : M) -> (op : M -> M -> M) -> ((x : M) -> (y : M) -> (z : M) -> Path M (op (op x y) z) (op x (op y z))) -> ((x : M) -> Path M (op e x) x) -> ((x : M) -> Path M (op x e) x) -> (A -> M) -> FreeMon A -> M :=
+  fun (A : Type 0) (M : Type 0) (s : isSet M) (e : M) (op : M -> M -> M) (assoc : (x : M) -> (y : M) -> (z : M) -> Path M (op (op x y) z) (op x (op y z))) (unitL : (x : M) -> Path M (op e x) x) (unitR : (x : M) -> Path M (op x e) x) (f : A -> M) (t : FreeMon A) =>
+    fold (fun (a : A) => f a) e (fun (x : M) (y : M) => op x y)
+      (fun (x : M) (y : M) (z : M) => fun (i : I) => assoc x y z @ i)
+      (fun (x : M) => fun (i : I) => unitL x @ i)
+      (fun (x : M) => fun (i : I) => unitR x @ i)
+      (fun (x : M) (y : M) (p : Path M x y) (q : Path M x y) => fun (i : I) => fun (j : I) => (s x y p q @ i) @ j) t
+def fmBind : (A : Type 0) -> (B : Type 0) -> (A -> FreeMon B) -> FreeMon A -> FreeMon B :=
+  fun (A : Type 0) (B : Type 0) (k : A -> FreeMon B) => fmFold A (FreeMon B) (fmIsSet B) (fmUnit B) (fmMul B)
+    (fun (x : FreeMon B) (y : FreeMon B) (z : FreeMon B) => fun (i : I) => fmAssoc B x y z i)
+    (fun (x : FreeMon B) => fun (i : I) => fmUnitL B x i)
+    (fun (x : FreeMon B) => fun (i : I) => fmUnitR B x i) k
+def fmMap : (A : Type 0) -> (B : Type 0) -> (A -> B) -> FreeMon A -> FreeMon B :=
+  fun (A : Type 0) (B : Type 0) (f : A -> B) => fmBind A B (fun (a : A) => fmEta B (f a))
+
+-- PDF pages 2 and 3. A difference list takes the tail as its argument.
+def Tails : Type 0 -> Type 0 := fun (A : Type 0) => FreeMon A -> FreeMon A
+def tailsSet : (A : Type 0) -> isSet (Tails A) :=
+  fun (A : Type 0) (f g : Tails A) (p q : Path (Tails A) f g) =>
+    fun (i : I) => fun (j : I) => fun (x : FreeMon A) =>
+      (fmIsSet A (f x) (g x) (fun (k : I) => (p @ k) x) (fun (k : I) => (q @ k) x) @ i) @ j
+def flatten : (A : Type 0) -> FreeMon A -> Tails A :=
+  fun (A : Type 0) => fmFold A (Tails A) (tailsSet A)
+    (fun (x : FreeMon A) => x)
+    (fun (f g : Tails A) (x : FreeMon A) => f (g x))
+    (fun (f g h : Tails A) => refl)
+    (fun (f : Tails A) => refl)
+    (fun (f : Tails A) => refl)
+    (fun (a : A) (x : FreeMon A) => fmCons A a x)
+def rebuild : (A : Type 0) -> Tails A -> FreeMon A :=
+  fun (A : Type 0) (spine : Tails A) => spine (fmUnit A)

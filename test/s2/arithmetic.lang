@@ -1,0 +1,27 @@
+-- PDF pages 4 and 8. Check each finite limit before the operation.
+def top : Nat := 18446744073709551615
+def big : U256 := 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffu
+def safeAdd : (x y : Nat) -> Option Nat := fun (x y : Nat) =>
+  bind (addFits x y) (fun (w : AddFits x y) => some (natAdd x y w))
+def safeMul : (x y : Nat) -> Option Nat := fun (x y : Nat) =>
+  bind (mulFits x y) (fun (w : MulFits x y) => some (natMul x y w))
+def plusWord : (x y : U256) -> Option U256 := fun (x y : U256) =>
+  bind (u256AddFits x y) (fun (w : U256AddFits x y) => some (u256Add x y w))
+def timesWord : (x y : U256) -> Option U256 := fun (x y : U256) =>
+  bind (u256MulFits x y) (fun (w : U256MulFits x y) => some (u256Mul x y w))
+def divideWord : U256 -> Option U256 := fun (x : U256) =>
+  bind (nonZero x) (fun (w : NonZero U256) => some (u256Div 7u w))
+def lawAdd : Path (Prod (Option Nat) (Option Nat))
+  (pair (safeAdd top 0) (safeAdd top 1)) (pair (some top) none) := refl
+def lawMul : Path (Prod (Option Nat) (Option Nat))
+  (pair (safeMul top 1) (safeMul 4294967296 4294967296)) (pair (some top) none) := refl
+def lawWordAdd : Path (Prod (Option U256) (Option U256))
+  (pair (plusWord big 0u) (plusWord big 1u)) (pair (some big) none) := refl
+def lawWordMul : Path (Prod (Option U256) (Option U256))
+  (pair (timesWord big 1u) (timesWord big 2u)) (pair (some big) none) := refl
+def lawWordDiv : Path (Prod (Option U256) (Option U256))
+  (pair (divideWord 0u) (divideWord 2u)) (pair none (some 3u)) := refl
+def lawCarry : Path (Prod U256 U256)
+  (pair (u256Add 0xffffffffffffffffu 1u fits) (u256Div big 1u))
+  (pair 18446744073709551616u big) := refl
+def lawNatFold : Path Nat (fold (fun (x : Nat) => natSub x 1) 8 3) 5 := refl

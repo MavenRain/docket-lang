@@ -1,0 +1,6 @@
+-- PDF pages 3 and 8. Doubling a block duplicates each occurrence.
+def twice : FreeMon Nat -> FreeMon Nat := fun (xs : FreeMon Nat) => fmMul Nat xs xs
+def block : FreeMon Nat := fold twice (fmEta Nat 42) 10
+def lawBlock : Path (Prod Nat (Prod (Option Nat) (Option Nat)))
+  (pair (len Nat block) (pair (lookup Nat block 1023) (lookup Nat block 1024)))
+  (pair 1024 (pair (some 42) none)) := refl

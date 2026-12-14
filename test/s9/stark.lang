@@ -1,0 +1,79 @@
+-- PDF pages 4 and 6. Use checked Nat operations for this small model.
+def plus : Nat -> Nat -> Option Nat := fun (v w : Nat) =>
+  bind (addFits v w) (fun (b : AddFits v w) => some (natAdd v w b))
+def lineAt : Nat -> Nat -> Nat -> Option Nat := fun (v m x : Nat) =>
+  flagIf (natEq x 0) (some v)
+    (bind (mulFits m x) (fun (b : MulFits m x) => plus v (natMul m x b)))
+def openLine : Nat -> Nat -> Nat -> Option Nat := fun (v m x : Nat) => lineAt v m x
+def foldLine : Nat -> Nat -> Nat -> Option Nat := fun (even odd beta : Nat) => lineAt even odd beta
+def accept : Nat -> Nat -> Nat -> Nat -> Nat := fun (route call root proof : Nat) =>
+  flagIf (natEq route 4) (flagIf (natEq call 1) (flagIf (natEq root 1) proof 0) 0) 0
+def payloadAt : Nat -> Nat -> Option Nat := fun (present v : Nat) =>
+  flagIf (natEq present 1) (some v) none
+def pickImage : (S : Type 0) -> Nat -> S -> S -> S :=
+  fun (S : Type 0) (tag : Nat) (old new : S) => flagIf (natEq tag 0) new old
+def edge : Nat -> Nat -> Nat -> Nat -> Prod (Option Nat) Nat :=
+  fun (p v l r : Nat) => pair (payloadAt p v) (flagIf (natEq p 1) r l)
+def endAt : (S : Type 0) -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (tag : Nat) (old new : S) => pair tag (pickImage S tag old new)
+def release : Nat -> Nat -> Nat -> Nat -> Nat := fun (left right proof x : Nat) =>
+  flagIf (natEq left 1) 130 (flagIf (natEq right 1) 130 (flagIf (natEq proof 1) x 128))
+def maskAllowed : Nat -> Nat -> Nat := fun (source approved : Nat) =>
+  flagIf (natEq source 1) approved 0
+
+-- PDF pages 4 to 6. Masking must leave the boundary value intact.
+-- Check the two evaluations of a line and the even and odd fold.
+def lawLine : Path (Nat -> Nat -> Nat -> Prod (Option Nat) (Prod (Option Nat) (Option Nat)))
+  (fun (v m x : Nat) => pair (openLine v m 0) (pair (openLine v m x) (foldLine v m x)))
+  (fun (v m x : Nat) => pair (some v) (pair (lineAt v m x) (lineAt v m x))) := refl
+-- PDF pages 1, 4 and 6. A proof for a different call cannot pass.
+def lawCall : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (accept 4 1 1 1) (pair (accept 7 1 1 1) (pair (accept 4 0 1 1) (accept 4 1 0 1))))
+  (pair 1 (pair 0 (pair 0 0))) := refl
+-- PDF pages 4, 6 and 7. An invalid opening gives no result.
+def lawOpening : Path Nat (accept 4 1 1 0) 0 := refl
+-- PDF pages 1, 2 and 5. Preserve the option and the entire new image.
+def lawPut : Path ((S : Type 0) -> S -> S -> Prod (Option Nat) S)
+  (fun (S : Type 0) (old new : S) => pair (payloadAt 1 0) (pickImage S 0 old new))
+  (fun (S : Type 0) (old new : S) => pair (some 0) new) := refl
+-- PDF pages 3, 4, 6 and 7. The two option cases have different edges.
+def lawEdges : Path (Nat -> Nat -> Nat -> Prod (Prod (Option Nat) Nat) (Prod (Option Nat) Nat))
+  (fun (v l r : Nat) => pair (edge 0 v l r) (edge 1 v l r))
+  (fun (v l r : Nat) => pair (pair none l) (pair (some v) r)) := refl
+-- PDF pages 4 to 8. The image includes all paths and counters.
+def lawStops : Path ((S : Type 0) -> S -> S -> Prod (Prod Nat S) (Prod Nat S))
+  (fun (S : Type 0) (old new : S) => pair (endAt S 1 old new) (endAt S 2 old new))
+  (fun (S : Type 0) (old new : S) => pair (pair 1 old) (pair 2 old)) := refl
+-- PDF pages 4, 6 and 7. Q10 applies to the union of effects.
+def lawNoRelease : Path (Nat -> Prod Nat (Prod Nat Nat))
+  (fun (x : Nat) => pair (release 1 0 1 x) (pair (release 0 1 1 x) (release 0 0 1 x)))
+  (fun (x : Nat) => pair 130 (pair 130 x)) := refl
+-- PDF pages 4 and 7. No masks without entropy at the host boundary.
+def lawMasks : Path (Prod Nat (Prod Nat Nat))
+  (pair (maskAllowed 0 1) (pair (maskAllowed 1 0) (maskAllowed 1 1)))
+  (pair 0 (pair 0 1)) := refl
+-- PDF page 7. The identity archive moves one item. Keep the entire
+-- initial image on an occupied key and on an empty queue.
+def archiveAt : (S : Type 0) -> S -> S -> Nat -> Nat -> Nat ->
+    Prod Nat (Prod (Option Nat) S) :=
+  fun (S : Type 0) (old moved : S) (present busy x : Nat) =>
+    flagIf (natEq present 1)
+      (flagIf (natEq busy 1) (pair 1 (pair (payloadAt 0 x) old))
+        (pair 0 (pair (some x) moved)))
+      (pair 0 (pair (payloadAt 0 x) old))
+def lawArchive : Path ((S : Type 0) -> S -> S -> Nat ->
+    Prod (Prod Nat (Prod (Option Nat) S))
+      (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S))))
+  (fun (S : Type 0) (old moved : S) (x : Nat) =>
+    pair (archiveAt S old moved 1 0 x)
+      (pair (archiveAt S old moved 1 1 x) (archiveAt S old moved 0 1 x)))
+  (fun (S : Type 0) (old moved : S) (x : Nat) =>
+    pair (pair 0 (pair (some x) moved))
+      (pair (pair 1 (pair none old)) (pair 0 (pair none old)))) := refl
+-- PDF pages 5 to 8. Check the full input, including the absent lanes.
+def checkedInput : Nat -> Nat -> Nat -> Nat := fun (root shape vacant : Nat) =>
+  flagIf (natEq root 1) (flagIf (natEq shape 1) (flagIf (natEq vacant 1) 1 0) 0) 0
+def lawBoundary : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (checkedInput 1 1 1)
+    (pair (checkedInput 0 1 1) (pair (checkedInput 1 0 1) (checkedInput 1 1 0))))
+  (pair 1 (pair 0 (pair 0 0))) := refl

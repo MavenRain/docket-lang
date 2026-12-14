@@ -1,0 +1,19 @@
+def Store : Type 0 := Prod (Option Nat) (FreeMon Nat)
+def PushResult : Type 0 := Prod (Sum Unit Unit) Store
+
+-- Use capacity two. Check the tentative put and append as one transaction.
+def finishPush : Store -> Store -> Nat -> PushResult :=
+  fun (initial pending : Store) (item : Nat) =>
+    flagIf (natLe 2 (len Nat (second pending))) (pair (inl unit) initial)
+      (pair (inr unit) (pair (first pending) (fmMul Nat (second pending) (fmEta Nat item))))
+
+def putPush : Store -> Nat -> Nat -> PushResult :=
+  fun (s : Store) (value item : Nat) => finishPush s (pair (some value) (second s)) item
+
+-- PDF pages 4 and 8, Q5. Full cancels the earlier edit as well.
+def lawFull : Path PushResult (putPush (pair (some 0) (fmCons Nat 10 (fmEta Nat 20))) 9 30)
+  (pair (inl unit) (pair (some 0) (fmCons Nat 10 (fmEta Nat 20)))) := refl
+
+-- PDF pages 3 and 8. The last slot can hold a duplicate.
+def lawRoom : Path PushResult (putPush (pair none (fmEta Nat 10)) 0 10)
+  (pair (inr unit) (pair (some 0) (fmCons Nat 10 (fmEta Nat 10)))) := refl

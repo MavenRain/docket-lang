@@ -1,0 +1,5 @@
+-- PDF pages 1 and 5. Preserve the tag and the value of the word.
+def tagged : Flag -> U256 -> Option U256 :=
+  fun (f : Flag) (x : U256) => some x
+def lawTags : Path (Prod (Option U256) (Option U256))
+  (pair (tagged flagNo 0u) (tagged flagYes 12u)) (pair (some 0u) (some 12u)) := refl

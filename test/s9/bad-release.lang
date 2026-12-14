@@ -1,0 +1,5 @@
+-- PDF pages 4, 6 and 7. A verified local proof cannot replace T6.
+def release : Nat -> Nat -> Nat -> Nat -> Nat := fun (left right proof x : Nat) =>
+  flagIf (natEq left 1) 130 (flagIf (natEq right 1) 130 (flagIf (natEq proof 1) x 128))
+def lawBadRelease : Path (Prod Nat Nat)
+  (pair (release 0 1 1 0) (release 1 0 1 1)) (pair 0 1) := refl

@@ -1,0 +1,5 @@
+-- PDF pages 1 and 4. Do not capture the binding or the inner reply.
+def b0 := 11
+def b0' := 12
+def [contract] wrap : Nat -> Nat -> Prod Nat Nat := fun (x : Nat) (x : Nat) => pair b0 x
+def [test] lawShadow : Path (Prod Nat Nat) (wrap b0' 10) (pair 11 10) := refl

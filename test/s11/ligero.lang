@@ -1,0 +1,113 @@
+-- S11. The fixture model keeps release separate from local verification.
+def routeMatch : Nat -> Nat -> Nat -> Nat :=
+  fun (expected statement header : Nat) =>
+    flagIf (natEq expected statement) (flagIf (natEq expected header) 1 0) 0
+
+def boundRun : Nat -> Nat -> Nat -> Nat -> Nat :=
+  fun (command start result end : Nat) =>
+    flagIf (natEq command 1) (flagIf (natEq start 1)
+      (flagIf (natEq result 1) (flagIf (natEq end 1) 1 0) 0) 0) 0
+
+def fieldOk : Nat -> Nat -> Flag :=
+  fun (modulus x : Nat) => flagIf (natLe modulus x) flagNo flagYes
+
+def tableOk : Nat -> Nat -> Nat -> Nat -> Nat :=
+  fun (twiceDegree columns masks opened : Nat) =>
+    flagIf (natLe columns twiceDegree) 0 (flagIf (natEq opened 0) 0
+      (flagIf (natLe opened masks) 1 0))
+
+def testView : Nat -> Nat -> Nat -> Nat -> Nat -> Nat :=
+  fun (code linear quadratic digest eof : Nat) =>
+    flagIf (natEq code 1) (boundRun linear quadratic digest eof) 0
+
+def maskStatus : Nat -> Nat -> Nat :=
+  fun (mode count : Nat) => flagIf (natEq mode 1)
+    (flagIf (natEq count 48) 0 140) 140
+
+def writer : (S : Type 0) -> Nat -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (route valid : Nat) (old new : S) =>
+    flagIf (natEq route 4)
+      (flagIf (natEq valid 1) (pair 0 new) (pair 139 old))
+      (pair 139 old)
+
+def item : Nat -> Nat -> Option Nat :=
+  fun (present x : Nat) => flagIf (natEq present 1) (some x) none
+
+def finishRun : (S : Type 0) -> Nat -> Nat -> Nat -> S -> S ->
+    Prod Nat (Prod (Option Nat) S) :=
+  fun (S : Type 0) (reason present x : Nat) (old new : S) =>
+    flagIf (natEq reason 0) (pair 0 (pair (item present x) new))
+      (pair reason (pair (item 0 x) old))
+
+def gateValue : Nat -> Nat -> Nat -> Nat :=
+  fun (active x y : Nat) => flagIf (natEq active 1) x y
+
+-- PDF pages 4 and 6. Both identifiers must name the expected route.
+def lawRoutes : Path (Prod (Prod Nat Nat) (Prod Nat (Prod Nat Nat)))
+  (pair (pair (routeMatch 7 7 7) (routeMatch 4 4 4))
+    (pair (routeMatch 7 4 4) (pair (routeMatch 4 4 7) (routeMatch 7 7 4))))
+  (pair (pair 1 1) (pair 0 (pair 0 0))) := refl
+-- PDF pages 4 to 6. Bind both roots, the command and its tagged answer.
+def lawReplay : Path (Prod Nat (Prod Nat (Prod Nat (Prod Nat Nat))))
+  (pair (boundRun 1 1 1 1) (pair (boundRun 0 1 1 1)
+    (pair (boundRun 1 0 1 1) (pair (boundRun 1 1 0 1) (boundRun 1 1 1 0)))))
+  (pair 1 (pair 0 (pair 0 (pair 0 0)))) := refl
+-- PDF pages 1, 5 and 6. Admit only one encoding for each field value.
+def lawPrime : Path (Prod Flag (Prod Flag Flag))
+  (pair (fieldOk 17 16) (pair (fieldOk 17 17) (fieldOk 17 18)))
+  (pair flagYes (pair flagNo flagNo)) := refl
+-- PDF pages 5 and 6. The degree test needs more columns than twice the degree.
+def lawTable : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (tableOk 18 32 2 2) (pair (tableOk 18 18 2 2)
+    (pair (tableOk 18 32 2 3) (tableOk 18 32 2 0))))
+  (pair 1 (pair 0 (pair 0 0))) := refl
+-- PDF pages 1 to 6. Require the code, both identities, authentication and EOF.
+def lawColumns : Path (Prod (Prod Nat Nat) (Prod (Prod Nat Nat) (Prod Nat Nat)))
+  (pair (pair (testView 1 1 1 1 1) (testView 0 1 1 1 1))
+    (pair (pair (testView 1 0 1 1 1) (testView 1 1 0 1 1))
+      (pair (testView 1 1 1 0 1) (testView 1 1 1 1 0))))
+  (pair (pair 1 0) (pair (pair 0 0) (pair 0 0))) := refl
+-- PDF pages 4 and 7. Require a full fixture seed. Refuse production.
+def lawEntropy : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (maskStatus 1 48) (pair (maskStatus 1 0)
+    (pair (maskStatus 1 47) (maskStatus 2 48))))
+  (pair 0 (pair 140 (pair 140 140))) := refl
+-- PDF pages 4, 6 and 7. No T7 result or failed check can enable a writer.
+def lawNoFallback : Path ((S : Type 0) -> S -> S -> Prod (Prod Nat S) (Prod Nat S))
+  (fun (S : Type 0) (old new : S) =>
+    pair (writer S 7 1 old new) (writer S 4 0 old new))
+  (fun (S : Type 0) (old new : S) => pair (pair 139 old) (pair 139 old)) := refl
+-- PDF pages 4 to 8. Archive moves the front only on success. Both
+-- preflight stops retain every lane even after a tentative change.
+def lawPreflight : Path ((S : Type 0) -> S -> S -> Nat ->
+    Prod (Prod Nat (Prod (Option Nat) S))
+      (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S))))
+  (fun (S : Type 0) (old new : S) (x : Nat) =>
+    pair (finishRun S 0 1 x old new)
+      (pair (finishRun S 1 1 x old new) (finishRun S 2 1 x old new)))
+  (fun (S : Type 0) (old new : S) (x : Nat) =>
+    pair (pair 0 (pair (some x) new))
+      (pair (pair 1 (pair none old)) (pair 2 (pair none old)))) := refl
+-- PDF pages 3, 4 and 7. An empty removal succeeds and preserves storage.
+def lawEmpty : Path ((S : Type 0) -> S -> Prod Nat (Prod (Option Nat) S))
+  (fun (S : Type 0) (old : S) => finishRun S 0 0 0 old old)
+  (fun (S : Type 0) (old : S) => pair 0 (pair none old)) := refl
+-- PDF pages 1, 4 and 6. A choice uses the selected input, including zero.
+def lawChoice : Path (Nat -> Nat -> Prod Nat Nat)
+  (fun (x y : Nat) => pair (gateValue 0 x y) (gateValue 1 x y))
+  (fun (x y : Nat) => pair y x) := refl
+def recordView : Nat -> Nat -> Nat -> Nat -> Prod Nat Nat :=
+  fun (valid seen space occupied : Nat) =>
+    flagIf (natEq valid 1)
+      (flagIf (natEq seen 0)
+        (flagIf (natEq space 1) (pair 0 1) (pair 139 occupied))
+        (pair 139 occupied))
+      (pair 139 occupied)
+-- PDF pages 4, 6 and 7. The local verifier records an accepted proof
+-- once. A replay, a full log or a bad proof cannot change the log.
+def lawOnce : Path (Prod (Prod (Prod Nat Nat) (Prod Nat Nat))
+                         (Prod (Prod Nat Nat) (Prod Nat Nat)))
+  (pair (pair (recordView 1 0 1 0) (recordView 1 1 1 1))
+        (pair (recordView 1 0 0 1) (recordView 0 0 1 0)))
+  (pair (pair (pair 0 1) (pair 139 1))
+        (pair (pair 139 1) (pair 139 0))) := refl

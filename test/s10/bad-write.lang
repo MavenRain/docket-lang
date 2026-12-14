@@ -1,0 +1,14 @@
+-- PDF pages 4, 6 and 7. An unverified writer or stop prediction cannot
+-- waive T6 verification or commit state.
+def t1Step : (S : Type 0) -> Nat -> Nat -> Nat -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (writer hasProof verified stop : Nat) (old new : S) =>
+    flagIf (natEq writer 1)
+      (flagIf (natEq hasProof 0) (pair 130 old)
+        (flagIf (natEq verified 0) (pair 139 old)
+          (flagIf (natEq stop 0) (pair 0 new) (pair stop old))))
+      (flagIf (natEq hasProof 1)
+        (flagIf (natEq verified 0) (pair 139 old) (pair 0 old))
+        (pair 0 old))
+def lawBadWrite : Path (Prod (Prod Nat Nat) (Prod Nat Nat))
+  (pair (t1Step Nat 1 0 0 1 7 8) (t1Step Nat 1 1 0 0 7 8))
+  (pair (pair 1 7) (pair 0 8)) := refl

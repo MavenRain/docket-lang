@@ -1,0 +1,5 @@
+-- PDF page 1. A successful observation keeps the payload.
+def item : Nat := 3
+def readItem : Nat := item
+def lawRead : Path (Prod Nat (Option Nat))
+  (pair readItem (some readItem)) (pair 3 (some 3)) := refl

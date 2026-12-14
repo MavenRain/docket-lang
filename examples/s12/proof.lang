@@ -1,0 +1,30 @@
+def Effect : Type 0 := Prod Nat Flag
+def Views : Type 0 := Prod Effect (Prod Effect Effect)
+
+-- Tags 5 and 6 select deq and peek. Return the most recent reply.
+def reply : FreeMon Nat := fmCons Nat 3 (fmCons Nat 0 (fmEta Nat 0))
+def direct : Nat -> FreeMon Nat := fun (tag : Nat) => fmCons Nat 5 (fmCons Nat tag reply)
+def branchCode : FreeMon Nat := fmCons Nat 13 (fmCons Nat 6
+  (fmCons Nat 11 (fmCons Nat 8 (fmCons Nat 0 (fmMul Nat reply (direct 5))))))
+def request : Nat -> Option Effect := fun (tag : Nat) =>
+  flagIf (natEq tag 5) (some (programInfo Nat Nat Nat (Option Nat) (direct 5)))
+    (flagIf (natEq tag 6) (some (programInfo Nat Nat Nat (Option Nat) (direct 6))) none)
+def conditional : Option Effect := some (programInfo Nat Nat Nat (Option Nat) branchCode)
+def inspect : Option Effect -> Effect :=
+  fun (p : Option Effect) => option (pair 0 flagYes) (fun (e : Effect) => e) p
+
+-- Model the decision with a supplied T6 verdict. No proof runs here.
+def release : Option Effect -> Nat -> Flag -> Flag :=
+  fun (p : Option Effect) (route : Nat) (verified : Flag) =>
+    option flagNo (fun (e : Effect) =>
+      flagIf (second e) (flagIf (natEq route 4) verified flagNo) flagYes) p
+
+-- PDF pages 1 and 4, Q10. Count nodes and check both arms before use.
+def lawProof : Path Views
+  (pair (inspect (request 6)) (pair (inspect (request 5)) (inspect conditional)))
+  (pair (pair 2 flagNo) (pair (pair 2 flagYes) (pair 5 flagYes))) := refl
+
+-- PDF pages 1 and 4, Q10. Only T6 of T4 can release a possible writer.
+def lawRoute : Path (Prod Flag (Prod Flag Flag))
+  (pair (release conditional 4 flagYes) (pair (release conditional 7 flagYes) (release conditional 4 flagNo)))
+  (pair flagYes (pair flagNo flagNo)) := refl

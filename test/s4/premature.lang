@@ -1,0 +1,11 @@
+-- PDF page 4. An inner finish must not replace the start state.
+-- This negative control uses the S2 finish on the wrong snapshot.
+def Snap : Type 0 := Prod Nat (FreeMon Nat)
+def startS : Snap := pair 4 (fmEta Nat 9)
+def stagedS : Snap := pair 8 (fmUnit Nat)
+def finish : Snap -> Option (Prod Unit Snap) -> Prod (Option Unit) Snap :=
+  fun (s : Snap) (z : Option (Prod Unit Snap)) =>
+    option (pair none s) (fun (v : Prod Unit Snap) => pair (some (first v)) (second v)) z
+def lawUndo : Path (Prod (Option Unit) Snap)
+  (finish (second (finish startS (some (pair unit stagedS)))) none)
+  (pair none startS) := refl

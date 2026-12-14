@@ -1,0 +1,205 @@
+-- PDF pages 4 and 6. The two outcome equations are before finish.
+def Run : Type 0 -> Type 0 -> Type 0 :=
+  fun (B X : Type 0) => B -> Option (Prod X B)
+def done : (B X : Type 0) -> B -> Option (Prod X B) -> Prod (Option X) B :=
+  fun (B X : Type 0) (b : B) (o : Option (Prod X B)) =>
+    option (pair none b) (fun (v : Prod X B) => pair (some (first v)) (second v)) o
+def Valid : (R S : Type 0) -> (R -> S -> Type 0) -> Type 0 :=
+  fun (R S : Type 0) (P : R -> S -> Type 0) => Sigma (r : R) (Sigma (s : S) (P r s))
+def Both : Type 0 -> Type 0 -> Type 0 -> Type 0 :=
+  fun (R S X : Type 0) => Prod (Prod (Option X) R) (Prod (Option X) S)
+def project : (R S X : Type 0) -> (P : R -> S -> Type 0) ->
+    Prod (Option X) (Valid R S P) -> Both R S X :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (z : Prod (Option X) (Valid R S P)) =>
+    pair (pair (first z) (witness (second z))) (pair (first z) (witness (payload (second z))))
+def FailAt : (R S X : Type 0) -> Option (Prod X R) -> Option (Prod X S) -> Type 0 :=
+  fun (R S X : Type 0) (u : Option (Prod X R)) (v : Option (Prod X S)) =>
+    Prod (Path (Option (Prod X R)) none u) (Path (Option (Prod X S)) none v)
+def PassAt : (R S X : Type 0) -> (R -> S -> Type 0) ->
+    Option (Prod X R) -> Option (Prod X S) -> Type 0 :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (u : Option (Prod X R)) (v : Option (Prod X S)) =>
+    Sigma (x : X) (Sigma (t : Valid R S P)
+      (Prod (Path (Option (Prod X R)) (some (pair x (witness t))) u)
+            (Path (Option (Prod X S)) (some (pair x (witness (payload t)))) v)))
+def Agree : (R S X : Type 0) -> (R -> S -> Type 0) ->
+    Option (Prod X R) -> Option (Prod X S) -> Type 0 :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (u : Option (Prod X R)) (v : Option (Prod X S)) =>
+    Sum (FailAt R S X u v) (PassAt R S X P u v)
+def Correct : (R S X : Type 0) -> (P : R -> S -> Type 0) -> Run R X -> Run S X -> Type 0 :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (e : Run R X) (m : Run S X) =>
+    (w : Valid R S P) -> Agree R S X P (e (witness w)) (m (witness (payload w)))
+
+-- PDF page 6. Return a result with one path about its two projections.
+def certify : (R S X : Type 0) -> (P : R -> S -> Type 0) -> (w : Valid R S P) ->
+    (u : Option (Prod X R)) -> (v : Option (Prod X S)) -> Agree R S X P u v ->
+    Sigma (z : Prod (Option X) (Valid R S P)) (Path (Both R S X)
+      (project R S X P z) (pair (done R X (witness w) u) (done S X (witness (payload w)) v))) :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (w : Valid R S P)
+    (u : Option (Prod X R)) (v : Option (Prod X S)) (a : Agree R S X P u v) =>
+    either
+      (fun (f : FailAt R S X u v) => pack (pair none w)
+        (fun (i : I) => pair (done R X (witness w) (first f @ i))
+          (done S X (witness (payload w)) (second f @ i))))
+      (fun (g : PassAt R S X P u v) => pack (pair (some (witness g)) (witness (payload g)))
+        (fun (i : I) => pair (done R X (witness w) (first (payload (payload g)) @ i))
+          (done S X (witness (payload w)) (second (payload (payload g)) @ i)))) a
+def tx : (R S X : Type 0) -> (P : R -> S -> Type 0) ->
+    (e : Run R X) -> (m : Run S X) -> Correct R S X P e m ->
+    Valid R S P -> Prod (Option X) (Valid R S P) :=
+  fun (R S X : Type 0) (P : R -> S -> Type 0) (e : Run R X) (m : Run S X)
+    (p : Correct R S X P e m) (w : Valid R S P) =>
+    witness (certify R S X P w (e (witness w)) (m (witness (payload w))) (p w))
+
+-- PDF page 6. R is Raw and S is the meaning. The premise relates
+-- both runs before finish. One path checks both complete projections.
+def lawHom : Path ((R S X : Type 0) -> (P : R -> S -> Type 0) ->
+    (e : Run R X) -> (m : Run S X) -> Correct R S X P e m ->
+    Valid R S P -> Both R S X)
+  (fun (R S X : Type 0) (P : R -> S -> Type 0) (e : Run R X) (m : Run S X)
+    (p : Correct R S X P e m) (w : Valid R S P) =>
+    project R S X P (tx R S X P e m p w))
+  (fun (R S X : Type 0) (P : R -> S -> Type 0) (e : Run R X) (m : Run S X)
+    (p : Correct R S X P e m) (w : Valid R S P) =>
+    pair (done R X (witness w) (e (witness w)))
+         (done S X (witness (payload w)) (m (witness (payload w))))) :=
+  fun (i : I) => fun (R S X : Type 0) (P : R -> S -> Type 0)
+    (e : Run R X) (m : Run S X) (p : Correct R S X P e m) (w : Valid R S P) =>
+    payload (certify R S X P w (e (witness w)) (m (witness (payload w))) (p w)) @ i
+
+-- PDF page 5. The two small layouts below use the identity payload codec.
+def lift : (A B : Type 0) -> (A -> B) -> Option A -> Option B :=
+  fun (A B : Type 0) (f : A -> B) (x : Option A) =>
+    option none (fun (a : A) => some (f a)) x
+def Table : Type 0 := Nat -> Option Nat
+def blank : Table := fun (k : Nat) => none
+def setSlot : Table -> Nat -> Option Nat -> Table :=
+  fun (m : Table) (k : Nat) (b : Option Nat) (x : Nat) => flagIf (natEq x k) b (m x)
+def Raw : Type 0 := Prod Table (Prod Nat (Prod Nat Table))
+def StateS : Type 0 := Prod Table (FreeMon Nat)
+def raw : Table -> Nat -> Nat -> Table -> Raw :=
+  fun (m : Table) (h n : Nat) (d : Table) => pair m (pair h (pair n d))
+def entries : Raw -> Table := fun (r : Raw) => first r
+def headAt : Raw -> Nat := fun (r : Raw) => first (second r)
+def countAt : Raw -> Nat := fun (r : Raw) => first (second (second r))
+def cells : Raw -> Table := fun (r : Raw) => second (second (second r))
+def deployed : Raw := raw blank 0 0 blank
+def write4 : Option Nat -> Raw -> Raw :=
+  fun (b : Option Nat) (r : Raw) => pair (setSlot (entries r) 4 b) (second r)
+def putZero : Raw -> Raw := write4 (some 0)
+def erase4 : Raw -> Raw := write4 none
+def turn : Nat -> Nat := fun (h : Nat) => flagIf (natEq h 0) 1 0
+def next78 : Nat -> Nat := fun (h : Nat) => flagIf (natEq h 7) 8 9
+def realize7 : Table -> Nat -> Nat -> Raw :=
+  fun (m : Table) (a b : Nat) =>
+    raw m 7 2 (setSlot (setSlot blank 7 (some a)) 8 (some b))
+def scanTwo : (Nat -> Nat) -> Raw -> Option StateS :=
+  fun (next : Nat -> Nat) (r : Raw) =>
+    flagIf (natEq (countAt r) 0) (some (pair (entries r) (fmUnit Nat)))
+    (bind (cells r (headAt r)) (fun (a : Nat) =>
+      flagIf (natEq (countAt r) 1) (some (pair (entries r) (fmCons Nat a (fmUnit Nat))))
+      (flagIf (natEq (countAt r) 2)
+        (bind (cells r (next (headAt r))) (fun (b : Nat) =>
+          some (pair (entries r) (fmCons Nat a (fmCons Nat b (fmUnit Nat)))))) none)))
+def takeRaw : (Nat -> Nat) -> Run Raw (Option Nat) :=
+  fun (next : Nat -> Nat) (r : Raw) =>
+    flagIf (natEq (countAt r) 0) (some (pair none r))
+      (bind (cells r (headAt r)) (fun (a : Nat) =>
+        some (pair (some a) (raw (entries r) (next (headAt r))
+          (flagIf (natEq (countAt r) 2) 1 0) (setSlot (cells r) (headAt r) none)))))
+-- PDF page 7. This is the reference computation. Finish once.
+def save4 : Raw -> Nat -> Option (Prod (Option Nat) Raw) :=
+  fun (r : Raw) (a : Nat) => option (some (pair (some a) (write4 (some a) r)))
+    (fun (v : Nat) => none) (entries r 4)
+def archive7 : Raw -> Prod (Option (Option Nat)) Raw :=
+  fun (r : Raw) => done Raw (Option Nat) r
+    (bind (takeRaw next78 r) (fun (v : Prod (Option Nat) Raw) =>
+      option (some (pair none (second v))) (save4 (second v)) (first v)))
+
+-- PDF page 8. Two slots. Each trace row includes the removed item.
+def pushTwo : Nat -> Raw -> Option Raw :=
+  fun (a : Nat) (r : Raw) => flagIf (natLe 2 (countAt r)) none
+    (some (raw (entries r) (headAt r) (flagIf (natEq (countAt r) 0) 1 2)
+      (setSlot (cells r) (flagIf (natEq (countAt r) 0) (headAt r) (turn (headAt r))) (some a))))
+def Trace : Type 0 := Prod (Option Nat) (Prod Nat (Prod Nat (Prod (Option Nat) (Option Nat))))
+def row : Option Nat -> Nat -> Nat -> Option Nat -> Option Nat -> Trace :=
+  fun (a : Option Nat) (h n : Nat) (x y : Option Nat) => pair a (pair h (pair n (pair x y)))
+def observe : Prod (Option Nat) Raw -> Trace :=
+  fun (v : Prod (Option Nat) Raw) => row (first v) (headAt (second v)) (countAt (second v))
+    (cells (second v) 0) (cells (second v) 1)
+def addItem : Nat -> Raw -> Prod (Option Nat) Raw :=
+  fun (a : Nat) (r : Raw) => pair none (option r (fun (s : Raw) => s) (pushTwo a r))
+def removeItem : Raw -> Prod (Option Nat) Raw :=
+  fun (r : Raw) => option (pair none r) (fun (v : Prod (Option Nat) Raw) => v) (takeRaw turn r)
+def t1 : Prod (Option Nat) Raw := addItem 20 (second (addItem 10 deployed))
+def t2 : Prod (Option Nat) Raw := removeItem (second t1)
+def t3 : Prod (Option Nat) Raw := addItem 30 (second t2)
+def t4 : Prod (Option Nat) Raw := removeItem (second t3)
+def t5 : Prod (Option Nat) Raw := removeItem (second t4)
+def ringTrace : Prod Trace (Prod Trace (Prod Trace (Prod Trace Trace))) :=
+  pair (observe t1) (pair (observe t2) (pair (observe t3) (pair (observe t4) (observe t5))))
+def thirdPush : Raw -> Prod (Option Unit) Raw :=
+  fun (r : Raw) => done Raw Unit r
+    (bind (pushTwo 10 (putZero r)) (fun (x : Raw) =>
+      bind (pushTwo 20 x) (fun (y : Raw) =>
+        bind (pushTwo 30 y) (fun (z : Raw) => some (pair unit z)))))
+
+-- PDF page 5. Lift a codec through both constructors of option.
+def lawCodec : Path ((A B : Type 0) -> (e : A -> B) -> (d : B -> A) ->
+    ((a : A) -> Path A (d (e a)) a) -> A -> Prod (Option A) (Option A))
+  (fun (A B : Type 0) (e : A -> B) (d : B -> A) (p : (a : A) -> Path A (d (e a)) a) (x : A) =>
+    pair (lift B A d (lift A B e none)) (lift B A d (lift A B e (some x))))
+  (fun (A B : Type 0) (e : A -> B) (d : B -> A) (p : (a : A) -> Path A (d (e a)) a) (x : A) =>
+    pair none (some x)) :=
+  fun (i : I) => fun (A B : Type 0) (e : A -> B) (d : B -> A)
+    (p : (a : A) -> Path A (d (e a)) a) (x : A) => pair none (some (p x @ i))
+
+-- PDF pages 5 and 6. A scan path follows from entry agreement and Live.
+-- For each fixed store and scan the two meanings must agree.
+def lawDetermined : Path ((S : Type 0) -> (s t u : S) -> Path S u s -> Path S u t -> S)
+  (fun (S : Type 0) (s t u : S) (p : Path S u s) (q : Path S u t) => s)
+  (fun (S : Type 0) (s t u : S) (p : Path S u s) (q : Path S u t) => t) :=
+  fun (i : I) => fun (S : Type 0) (s t u : S) (p : Path S u s) (q : Path S u t) =>
+    hcomp S (~i \/ i) (fun (j : I) => [ ~i -> p @ j, i -> q @ j ]) u
+
+-- PDF pages 5 and 6. All addresses are absent at creation.
+def lawDeployed : Path (Prod Raw (Option StateS))
+  (pair deployed (scanTwo turn deployed))
+  (pair (raw blank 0 0 blank) (some (pair blank (fmUnit Nat)))) := refl
+-- PDF pages 5 and 6. Recover both arbitrary entries and both items.
+def lawSection : Path (Table -> Nat -> Nat -> Option StateS)
+  (fun (m : Table) (a b : Nat) => scanTwo next78 (realize7 m a b))
+  (fun (m : Table) (a b : Nat) => some (pair m (fmCons Nat a (fmCons Nat b (fmUnit Nat))))) := refl
+
+-- PDF page 7. Preserve the entire store on empty and on collision.
+def lawEmpty : Path (Table -> Table -> Prod (Option (Option Nat)) Raw)
+  (fun (m d : Table) => archive7 (raw m 7 0 d))
+  (fun (m d : Table) => pair (some none) (raw m 7 0 d)) := refl
+def lawArchived : Path (Nat -> Nat -> Prod (Option (Option Nat)) Raw)
+  (fun (a b : Nat) => archive7 (realize7 blank a b))
+  (fun (a b : Nat) => pair (some (some a))
+    (raw (setSlot blank 4 (some a)) 8 1 (setSlot (cells (realize7 blank a b)) 7 none))) := refl
+def lawCollision : Path (Table -> Nat -> Nat -> Nat -> Prod (Option (Option Nat)) Raw)
+  (fun (m : Table) (v a b : Nat) => archive7 (realize7 (setSlot m 4 (some v)) a b))
+  (fun (m : Table) (v a b : Nat) => pair none (realize7 (setSlot m 4 (some v)) a b)) := refl
+
+-- PDF page 8. Compare every intermediate head, count and physical pair.
+def lawWrap : Path (Prod Trace (Prod Trace (Prod Trace (Prod Trace Trace))))
+  ringTrace
+  (pair (row none 0 2 (some 10) (some 20))
+   (pair (row (some 10) 1 1 none (some 20))
+    (pair (row none 1 2 (some 30) (some 20))
+     (pair (row (some 20) 0 1 (some 30) none)
+           (row (some 30) 1 0 none none))))) := refl
+-- PDF page 8. No part of the earlier map edit or either push survives.
+def lawFull : Path (Table -> Prod (Option Unit) Raw)
+  (fun (m : Table) => thirdPush (raw m 0 0 blank))
+  (fun (m : Table) => pair none (raw m 0 0 blank)) := refl
+-- PDF pages 5 and 8. Stored zero and erase give different observations.
+def lawTags : Path (Prod (Option Nat) (Option Nat))
+  (pair (entries (putZero deployed) 4) (entries (erase4 (putZero deployed)) 4))
+  (pair (some 0) none) := refl
+-- PDF pages 5 and 8. A missing cell fails even if a later cell exists.
+def lawHole : Path (Prod (Option (Prod (Option Nat) Raw)) (Option StateS))
+  (pair (takeRaw turn (raw blank 0 2 (setSlot blank 1 (some 0))))
+        (scanTwo turn (raw blank 0 2 (setSlot blank 0 (some 0)))))
+  (pair none none) := refl

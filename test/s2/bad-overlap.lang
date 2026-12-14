@@ -1,0 +1,3 @@
+def square : Path (Path Nat 0 0) refl refl :=
+  fun (i : I) => fun (j : I) =>
+    hcomp Nat (i \/ j) (fun (k : I) => [ i -> 0, j -> 1 ]) 0

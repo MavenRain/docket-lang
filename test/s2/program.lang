@@ -1,0 +1,17 @@
+-- PDF page 4. Each span includes its size and tag.
+def octet : Nat -> FreeMon Nat -> FreeMon Nat := fmCons Nat
+def endCode : FreeMon Nat := fmUnit Nat
+def ret0 : FreeMon Nat := octet 3 (octet 0 (octet 0 endCode))
+def ret1 : FreeMon Nat := octet 3 (octet 0 (octet 1 endCode))
+def sizeCode : FreeMon Nat := octet 5 (octet 7 ret0)
+def peekCode : FreeMon Nat := octet 5 (octet 6 ret0)
+def deqCode : FreeMon Nat := octet 5 (octet 5 ret0)
+-- Size supplies a key. The some arm puts the item, then returns that item.
+def putCode : FreeMon Nat := octet 7 (octet 2 (octet 2 (octet 0 ret1)))
+def branch : FreeMon Nat := octet 13 (octet 8 (octet 0 (fmMul Nat ret1 putCode)))
+def useItem : FreeMon Nat := octet 17 (octet 7 (octet 15 (octet 5 branch)))
+def lawBinder : Path (Prod Nat Flag) (programInfo Nat Nat Nat Nat useItem) (pair 6 flagYes) := refl
+def lawReads : Path (Prod (Prod Nat Flag) (Prod Nat Flag))
+  (pair (programInfo Nat Nat Nat Nat sizeCode) (programInfo Nat Nat Nat (Option Nat) peekCode))
+  (pair (pair 2 flagNo) (pair 2 flagNo)) := refl
+def lawWrite : Path (Prod Nat Flag) (programInfo U256 Nat U256 (Option U256) deqCode) (pair 2 flagYes) := refl

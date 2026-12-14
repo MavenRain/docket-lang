@@ -1,0 +1,2 @@
+def cycle : FreeMon Nat := fmCons Nat 4 (fmCons Nat 7 (fmCons Nat 4 (fmCons Nat 7 (fmUnit Nat))))
+def nested : Prod Nat Flag := programInfo Nat Nat Nat Nat cycle

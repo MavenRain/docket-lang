@@ -1,0 +1,36 @@
+-- PDF pages 2, 3 and 6. Keep order and duplicates across the three views.
+def oneW : FreeMon Nat := fmEta Nat 1
+def twoW : FreeMon Nat := fmEta Nat 2
+def leftW : FreeMon Nat := fmMul Nat (fmMul Nat twoW oneW) twoW
+def rightW : FreeMon Nat := fmMul Nat twoW (fmMul Nat oneW twoW)
+def emptyW : FreeMon Nat := fmUnit Nat
+def canonical : FreeMon Nat := fmCons Nat 2 (fmCons Nat 1 (fmCons Nat 2 emptyW))
+def observeW : FreeMon Nat -> Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat)))) :=
+  fun (w : FreeMon Nat) => pair (len Nat w) (pair (lookup Nat w 1) (split Nat w 2))
+def lawPosition : Path (Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat)))))
+  (observeW leftW)
+  (pair 3 (pair (some 1) (some (pair (fmCons Nat 2 (fmCons Nat 1 emptyW)) (fmCons Nat 2 emptyW))))) := refl
+def lawLast : Path (Prod (Option Nat) (Prod (Option Nat) (Option Nat)))
+  (pair (lookup Nat leftW 0) (pair (lookup Nat leftW 2) (lookup Nat leftW 3)))
+  (pair (some 2) (pair (some 2) none)) := refl
+def lawHigh : Path (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat))))
+  (pair (lookup Nat leftW 18446744073709551615) (split Nat leftW 18446744073709551615)) (pair none none) := refl
+def lawCuts : Path (Prod (Option (Prod (FreeMon Nat) (FreeMon Nat))) (Option (Prod (FreeMon Nat) (FreeMon Nat))))
+  (pair (split Nat leftW 0) (split Nat leftW 3))
+  (pair (some (pair emptyW canonical)) (some (pair canonical emptyW))) := refl
+def lawIdentity : Path (Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat)))))
+  (observeW (fmMul Nat emptyW (fmMul Nat leftW emptyW))) (observeW rightW) := refl
+def lawThroughEdge : Path (Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat)))))
+  (observeW leftW) (observeW rightW) :=
+  fun (i : I) => observeW (fmAssoc Nat twoW oneW twoW i)
+def lawEmpty : Path (Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat)))))
+  (observeW emptyW) (pair 0 (pair none none)) := refl
+def lawOpaque : Path (Option U256) (lookup U256 (fmEta U256 19u) 0) (some 19u) := refl
+-- PDF page 3. Check all four faces of a square under open paths.
+def Seen : Type 0 := Prod Nat (Prod (Option Nat) (Option (Prod (FreeMon Nat) (FreeMon Nat))))
+def squareView : (x y : FreeMon Nat) -> (p q : Path (FreeMon Nat) x y) ->
+  Path (Path Seen (observeW x) (observeW y))
+    (fun (j : I) => observeW (p @ j)) (fun (j : I) => observeW (q @ j)) :=
+  fun (x y : FreeMon Nat) (p q : Path (FreeMon Nat) x y) =>
+    fun (i : I) => fun (j : I) => observeW (fmSquash Nat x y p q i j)
+def lawSquareAtEnd : Path Seen (squareView leftW leftW refl refl @ i1 @ i0) (observeW leftW) := refl

@@ -1,0 +1,1 @@
+def carry : U256 := u256Add 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffu 1u fits

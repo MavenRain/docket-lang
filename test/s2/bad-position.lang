@@ -1,0 +1,1 @@
+def unsafe : Nat := lookup Nat (fmUnit Nat) 0

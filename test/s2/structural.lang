@@ -1,0 +1,14 @@
+-- PDF pages 1 and 2. The path has a dependent result.
+def varying : (p : Path Nat 0 0) -> PathP (fun (i : I) => Path Nat 0 (p @ i)) refl p :=
+  fun (p : Path Nat 0 0) => fun (i : I) => fun (j : I) => p @ (i /\ j)
+def lawVariable : Path (Path Nat 0 0) (varying refl @ i1) refl := refl
+def lawIntersect : Path (Path Nat 0 0) refl refl :=
+  fun (i : I) => fun (j : I) => hcomp Nat (i \/ j) (fun (k : I) => [ i -> 0, j -> 0 ]) 0
+def lawful : Fin 3 := 2
+def lawLimit : Path (Fin 3) lawful 2 := refl
+def lawFoldZero : Path Nat (fold (fun (x : Nat) => natSub x 1) 9 0) 9 := refl
+def lawFoldHigh : Path Nat (fold (fun (x : Nat) => natSub x 1) 1025 1024) 1 := refl
+def lawGuard : Path (Prod (Option Nat) (Option Nat))
+  (pair (bind (nonZero 0) (fun (d : NonZero Nat) => some (natDiv 8 d)))
+        (bind (nonZero 2) (fun (d : NonZero Nat) => some (natDiv 8 d))))
+  (pair none (some 4)) := refl

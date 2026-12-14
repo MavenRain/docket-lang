@@ -1,0 +1,33 @@
+{
+  "name": "io.github.MavenRain/docket-lang",
+  "title": "Docket",
+  "version": "1.0.0",
+  "description": "Check Docket source and query a checked local map and FIFO codebase over stdio.",
+  "repository": {"url": "https://github.com/MavenRain/docket-lang", "source": "github"},
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "status": "private-draft",
+      "cwd": "repository root",
+      "command": "build/langc",
+      "args": ["--db", "build/lesson.db", "mcp"],
+      "transport": "stdio",
+      "serverName": "langc",
+      "protocols": ["2025-11-25", "2025-06-18"],
+      "limitsBytes": {"line": 4194304, "source": 1048576, "reply": 41943040, "databaseText": 16777216},
+      "argumentType": "string",
+      "additionalProperties": false,
+      "tools": [
+        {"name": "name", "argument": "name", "required": false},
+        {"name": "hash", "argument": "hash", "required": true},
+        {"name": "refs", "argument": "target", "required": true},
+        {"name": "dependents", "argument": "target", "required": true},
+        {"name": "history", "argument": "key", "required": false},
+        {"name": "callers", "argument": "target", "required": true},
+        {"name": "type", "argument": "target", "required": true},
+        {"name": "find-by-signature", "argument": "signature", "required": true},
+        {"name": "check", "argument": "source", "required": true}
+      ],
+      "guide": "docs/MCP.md"
+    }
+  }
+}

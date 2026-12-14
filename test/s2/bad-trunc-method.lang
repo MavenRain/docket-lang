@@ -1,0 +1,2 @@
+def choose : Trunc1 Nat -> Nat := fun (t : Trunc1 Nat) =>
+  fold (fun (x : Nat) => x) (fun (x y : Nat) => fun (i : I) => x) t

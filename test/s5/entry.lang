@@ -1,0 +1,53 @@
+-- Direct operation numbers start at 1. This check has no verifier.
+def requestOK : Nat -> Flag := fun (k : Nat) =>
+  flagIf (natLe 1 k) (natLe k 7) (natEq 0 1)
+def effect : Nat -> Flag := fun (k : Nat) =>
+  flagIf (natLe 2 k) (natLe k 5) (natEq 0 1)
+def admit : Nat -> Nat -> Nat := fun (k x : Nat) =>
+  flagIf (requestOK k) (flagIf (effect k) 130 x) 128
+def arms : Nat -> Nat -> Nat -> Nat := fun (k j x : Nat) =>
+  flagIf (requestOK k) (flagIf (requestOK j) (admit k (admit j x)) 128) 128
+def settle : (R S : Type 0) -> Nat -> Prod R S -> Prod R S -> Prod R S :=
+  fun (R S : Type 0) (tag : Nat) (old new : Prod R S) => flagIf (natEq tag 0) new old
+
+-- PDF pages 4, 6 and 8. Q10 makes effect classification independent
+-- of the selected arm, result and whether a slot would change.
+def lawDenied : Path (Nat -> Nat -> Prod Nat (Prod Nat (Prod Nat Nat)))
+  (fun (x y : Nat) => pair (admit 2 x) (pair (admit 3 x) (pair (admit 4 y) (admit 5 y))))
+  (fun (x y : Nat) => pair 130 (pair 130 (pair 130 130))) := refl
+def lawOtherArm : Path (Nat -> Prod Nat Nat)
+  (fun (x : Nat) => pair (arms 1 5 x) (arms 2 6 x))
+  (fun (x : Nat) => pair 130 130) := refl
+-- PDF pages 1 and 4. A proof-free view can return its checked result.
+def lawViews : Path (Nat -> Prod Nat (Prod Nat Nat))
+  (fun (x : Nat) => pair (admit 1 x) (pair (admit 6 x) (admit 7 x)))
+  (fun (x : Nat) => pair x (pair x x)) := refl
+-- PDF pages 4 and 7. Reject an invalid or aborting arm before execution.
+def lawInvalid : Path (Nat -> Prod Nat Nat)
+  (fun (x : Nat) => pair (arms 9 5 x) (arms 1 8 x))
+  (fun (x : Nat) => pair 128 128) := refl
+-- PDF pages 5 and 6. Preserve both old projections on both stops.
+def lawStopped : Path ((R S : Type 0) -> Prod R S -> Prod R S -> Prod (Prod R S) (Prod R S))
+  (fun (R S : Type 0) (old new : Prod R S) => pair (settle R S 1 old new) (settle R S 2 old new))
+  (fun (R S : Type 0) (old new : Prod R S) => pair old old) := refl
+
+-- PDF pages 4 and 6. None of the five T1 entry refusals is a reply.
+def refusal : Nat -> Flag := fun (n : Nat) =>
+  flagIf (natLe 128 n) (natLe n 132) flagNo
+def lawRefusals : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))))
+  (pair (refusal 127) (pair (refusal 128) (pair (refusal 129) (pair (refusal 130)
+    (pair (refusal 131) (pair (refusal 132) (refusal 133)))))))
+  (pair flagNo (pair flagYes (pair flagYes (pair flagYes
+    (pair flagYes (pair flagYes flagNo)))))) := refl
+
+-- PDF pages 4 and 8. The T1 resource bounds do not give Full.
+def fitsT1 : Nat -> Nat -> Nat -> Nat -> Flag :=
+  fun (width nodes depth used : Nat) =>
+    flagIf (natLe width 1536)
+      (flagIf (natLe nodes 128)
+        (flagIf (natLe depth 64) (natLe used 128) flagNo) flagNo) flagNo
+def lawBudget : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (fitsT1 1536 128 64 128) (pair (fitsT1 1537 128 64 128)
+    (pair (fitsT1 1536 129 64 128) (pair (fitsT1 1536 128 65 128)
+      (fitsT1 1536 128 64 129)))))
+  (pair flagYes (pair flagNo (pair flagNo (pair flagNo flagNo)))) := refl

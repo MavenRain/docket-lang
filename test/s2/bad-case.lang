@@ -1,0 +1,1 @@
+def partial : Nat := either (fun (x : Nat) => x) (inl 0)

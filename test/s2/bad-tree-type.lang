@@ -1,0 +1,1 @@
+def bad : Prod Nat Flag := programInfo (Nat -> Nat) Nat Nat Unit (fmUnit Nat)

@@ -1,0 +1,2 @@
+def ret : FreeMon Nat := fmCons Nat 3 (fmCons Nat 0 (fmCons Nat 0 (fmUnit Nat)))
+def unbound : Prod Nat Flag := programInfo Nat Nat Nat Nat ret

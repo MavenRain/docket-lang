@@ -1,0 +1,1 @@
+def outside : Fin 3 := 3

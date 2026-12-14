@@ -1,0 +1,15 @@
+{
+  "project": "docket-lang",
+  "repository": "https://github.com/MavenRain/docket-lang",
+  "status": "private-draft",
+  "primary": {
+    "kind": "human",
+    "channel": "GitHub Sponsors",
+    "account": "MavenRain",
+    "url": "https://github.com/sponsors/MavenRain"
+  },
+  "uses": ["Proof review", "Offline test runs", "Tool maintenance"],
+  "agentPayments": {"enabled": false, "quote": "test/s13/quote.json"},
+  "totals": {"visits": null, "agentCalls": null, "payments": null, "sponsorships": null},
+  "evidence": "docs/ROLLOUT.md"
+}

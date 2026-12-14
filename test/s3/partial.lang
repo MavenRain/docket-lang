@@ -1,0 +1,2 @@
+def result := 7u
+def previous := result

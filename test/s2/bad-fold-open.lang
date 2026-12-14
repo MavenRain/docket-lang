@@ -1,0 +1,1 @@
+def slow : Nat -> Nat := fun (n : Nat) => fold (fun (a : Nat) => a) 0 n

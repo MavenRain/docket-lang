@@ -1,0 +1,1 @@
+def wrongBase : Nat := transp (fun (i : I) => Nat) i0 4u

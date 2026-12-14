@@ -1,0 +1,4 @@
+-- PDF pages 4 and 7. A collision cannot consume the front item.
+def start : Prod (Option Nat) (FreeMon Nat) := pair (some 0) (fmEta Nat 10)
+def lawRetain : Path (Option Nat) (first start) (some 0) := refl
+def lawBadCollision : Path (Prod (Option Nat) (FreeMon Nat)) start (pair (some 0) (fmUnit Nat)) := refl

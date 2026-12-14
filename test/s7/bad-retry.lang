@@ -1,0 +1,5 @@
+def reconcile : U256 -> Flag -> Prod Nat (Prod U256 Nat) :=
+  fun (h : U256) (known : Flag) => pair (flagIf known 0 11) (pair h 0)
+-- PDF page 7. This control would repeat a submission after a lost reply.
+def lawBadRetry : Path (Prod Nat (Prod U256 Nat)) (reconcile 42u flagNo)
+  (pair 11 (pair 42u 1)) := refl

@@ -1,0 +1,3 @@
+def more : Nat -> Nat := fun (n : Nat) => fold (fun (x : Nat) => x) n 1024
+def many : Nat -> Nat := fun (n : Nat) => fold more n 1024
+def slow : Nat := fold many 0 1024

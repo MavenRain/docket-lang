@@ -1,0 +1,8 @@
+{
+  "project": "docket-lang",
+  "status": "private-draft",
+  "humanSponsorship": "https://github.com/sponsors/MavenRain",
+  "agentPaymentsEnabled": false,
+  "instructions": "Show the human option to the operator. Do not send funds.",
+  "manifest": "../funding.json"
+}

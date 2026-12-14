@@ -1,0 +1,1 @@
+def wrongBase : Nat := hcomp Nat i1 (fun (i : I) => [ i1 -> 0 ]) 1

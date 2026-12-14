@@ -1,0 +1,4 @@
+-- PDF pages 6 and 7. Reject a rollback that keeps the advanced head.
+def lawBadRestore : Path (Prod (Prod (Option Nat) Nat) (Prod (Option Nat) Nat))
+  (pair (pair none 7) (pair none 2))
+  (pair (pair none 8) (pair none 2)) := refl

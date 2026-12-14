@@ -1,0 +1,315 @@
+-- PDF page 4. Interpret the program by its action on B.
+def Action : Type 0 -> Type 0 -> Type 0 :=
+  fun (B X : Type 0) => B -> Option (Prod X B)
+def ret : (B X : Type 0) -> X -> Action B X :=
+  fun (B X : Type 0) (x : X) (s : B) => some (pair x s)
+def abortRef : (B X : Type 0) -> Action B X :=
+  fun (B X : Type 0) (s : B) => none
+def runCall : (B Y X : Type 0) -> Action B Y -> (Y -> Action B X) -> Action B X :=
+  fun (B Y X : Type 0) (op : Action B Y) (k : Y -> Action B X) (s : B) =>
+    bind (op s) (fun (v : Prod Y B) => k (first v) (second v))
+def finish : (B X : Type 0) -> B -> Option (Prod X B) -> Prod (Option X) B :=
+  fun (B X : Type 0) (s : B) (z : Option (Prod X B)) =>
+    option (pair none s) (fun (v : Prod X B) => pair (some (first v)) (second v)) z
+
+-- PDF page 4. The continuation uses the reply and next state.
+def lawRunCall : Path ((B X : Type 0) -> B -> B -> X -> Prod (Option X) B)
+  (fun (B X : Type 0) (s t : B) (x : X) =>
+    finish B X s (runCall B X X (fun (b : B) => some (pair x t)) (ret B X) s))
+  (fun (B X : Type 0) (s t : B) (x : X) => pair (some x) t) := refl
+-- PDF page 4. Roll back to s even after a successful step to t.
+def lawUndo : Path ((B X : Type 0) -> B -> B -> X -> Prod (Option X) B)
+  (fun (B X : Type 0) (s t : B) (x : X) =>
+    finish B X s (runCall B X X (fun (b : B) => some (pair x t))
+      (fun (y : X) => abortRef B X) s))
+  (fun (B X : Type 0) (s t : B) (x : X) => pair none s) := refl
+-- PDF page 4. An aborted request cannot call its continuation.
+def lawShort : Path ((B X : Type 0) -> B -> X -> Prod (Option X) B)
+  (fun (B X : Type 0) (s : B) (x : X) =>
+    finish B X s (runCall B Unit X (abortRef B Unit) (fun (u : Unit) => ret B X x) s))
+  (fun (B X : Type 0) (s : B) (x : X) => pair none s) := refl
+
+-- PDF page 2. A member has a prefix and a suffix in the cover.
+def Member : (K : Type 0) -> K -> FreeMon K -> Type 0 :=
+  fun (K : Type 0) (x : K) (xs : FreeMon K) =>
+    Sigma (p : FreeMon K) (Sigma (q : FreeMon K)
+      (Path (FreeMon K) xs (fmMul K p (fmCons K x q))))
+def Cover : (K V : Type 0) -> (K -> Option V) -> Type 0 :=
+  fun (K V : Type 0) (f : K -> Option V) =>
+    Sigma (xs : FreeMon K) ((k : K) -> Sum (Member K k xs) (Path (Option V) (f k) none))
+def Support : (K V : Type 0) -> (K -> Option V) -> Type 0 :=
+  fun (K V : Type 0) (f : K -> Option V) => Trunc1 (Cover K V f)
+def FiniteMap : Type 0 -> Type 0 -> Type 0 :=
+  fun (K V : Type 0) => Sigma (f : K -> Option V) (Support K V f)
+def vacant : (K V : Type 0) -> FiniteMap K V :=
+  fun (K V : Type 0) => pack (fun (k : K) => none)
+    (trunc1 (Cover K V (fun (k : K) => none)) (pack (fmUnit K) (fun (k : K) => inr refl)))
+-- The two faces are the old proof and the new proof.
+def supportLine : (A B : Type 0) -> (C : Path (Type 0) A B) ->
+    (u : Trunc1 A) -> (v : Trunc1 B) -> PathP (fun (i : I) => Trunc1 (C @ i)) u v :=
+  fun (A B : Type 0) (C : Path (Type 0) A B) (u : Trunc1 A) (v : Trunc1 B) =>
+    fun (i : I) => hcomp (Trunc1 (C @ i)) (~i \/ i)
+      (fun (j : I) => [ ~i -> u,
+        i -> squash1 B (transp (fun (k : I) => Trunc1 (C @ k)) i0 u) v j ])
+      (transp (fun (k : I) => Trunc1 (C @ (i /\ k))) (~i) u)
+
+-- PDF page 2. A pointwise path can change the finite cover.
+def lawMapExt : Path ((K V : Type 0) -> (f g : K -> Option V) ->
+    (u : Support K V f) -> (v : Support K V g) ->
+    ((k : K) -> Path (Option V) (f k) (g k)) -> FiniteMap K V)
+  (fun (K V : Type 0) (f g : K -> Option V) (u : Support K V f) (v : Support K V g)
+    (p : (k : K) -> Path (Option V) (f k) (g k)) => pack f u)
+  (fun (K V : Type 0) (f g : K -> Option V) (u : Support K V f) (v : Support K V g)
+    (p : (k : K) -> Path (Option V) (f k) (g k)) => pack g v) :=
+  fun (i : I) => fun (K V : Type 0) (f g : K -> Option V)
+    (u : Support K V f) (v : Support K V g)
+    (p : (k : K) -> Path (Option V) (f k) (g k)) =>
+    pack (fun (k : K) => p k @ i)
+      (supportLine (Cover K V f) (Cover K V g)
+        (fun (j : I) => Cover K V (fun (k : K) => p k @ j)) u v @ i)
+
+-- PDF pages 1 to 3. Use the answer projection of the map.
+-- These equations apply to any old answer function with finite support.
+def Table : Type 0 := Nat -> Option Nat
+def emptyM : Table := witness (vacant Nat Nat)
+def edit : Nat -> Option Nat -> Table -> Table :=
+  fun (k : Nat) (b : Option Nat) (m : Table) (x : Nat) => flagIf (natEq x k) b (m x)
+def Two : Type 0 := Prod (Option Nat) (Option Nat)
+def twoKeys : Table -> Two := fun (m : Table) => pair (m 1) (m 2)
+def Queue : Type 0 := FreeMon Nat
+def Pop : Type 0 := Prod (Option Nat) Queue
+def nilQ : Queue := fmUnit Nat
+def feed : Queue -> Queue -> Queue := fun (xs q : Queue) => fmMul Nat q xs
+def push : Nat -> Queue -> Queue := fun (a : Nat) => feed (fmEta Nat a)
+def atQ : Nat -> Queue -> Option Nat := fun (n : Nat) (q : Queue) => lookup Nat q n
+def pop : Queue -> Pop := fun (q : Queue) =>
+  option (pair none nilQ) (fun (parts : Prod Queue Queue) =>
+    pair (atQ 0 (first parts)) (second parts)) (split Nat q 1)
+def lineQ : Nat -> Nat -> Queue := fun (a b : Nat) => push b (push a nilQ)
+def twiceQ : Queue := lineQ 7 7
+
+-- PDF pages 1 and 4. Each operation has its own reply type.
+def StateS : Type 0 := Prod Table Queue
+def getS : Nat -> Action StateS (Option Nat) :=
+  fun (k : Nat) (s : StateS) => some (pair (first s k) s)
+def setS : Nat -> Option Nat -> Action StateS Unit :=
+  fun (k : Nat) (b : Option Nat) (s : StateS) => some (pair unit (pair (edit k b (first s)) (second s)))
+def enqS : Nat -> Action StateS Unit :=
+  fun (a : Nat) (s : StateS) => some (pair unit (pair (first s) (push a (second s))))
+def deqS : Action StateS (Option Nat) :=
+  fun (s : StateS) => some (pair (first (pop (second s))) (pair (first s) (second (pop (second s)))))
+def peekS : Action StateS (Option Nat) :=
+  fun (s : StateS) => some (pair (atQ 0 (second s)) s)
+def sizeS : Action StateS Nat := fun (s : StateS) => some (pair (len Nat (second s)) s)
+def requestsQ : StateS -> Nat -> Prod (Option (Prod Unit StateS))
+    (Prod (Option (Prod (Option Nat) StateS)) (Prod (Option (Prod (Option Nat) StateS)) (Option (Prod Nat StateS)))) :=
+  fun (s : StateS) (a : Nat) => pair (enqS a s) (pair (deqS s) (pair (peekS s) (sizeS s)))
+def Done : Type 0 := Prod (Option (Option Nat)) StateS
+def tx : Action StateS (Option Nat) -> StateS -> Done :=
+  fun (p : Action StateS (Option Nat)) (s : StateS) => finish StateS (Option Nat) s (p s)
+def probeOne : Action StateS (Option Nat) :=
+  runCall StateS (Option Nat) (Option Nat) deqS (fun (x : Option Nat) => peekS)
+
+-- PDF page 2. Observe both the changed key and a different key.
+def lawHitMiss : Path (Table -> Option Nat -> Prod (Option Nat) (Option Nat))
+  (fun (m : Table) (b : Option Nat) => twoKeys (edit 1 b m))
+  (fun (m : Table) (b : Option Nat) => pair b (m 2)) := refl
+def lawShadow : Path (Table -> Option Nat -> Option Nat -> Two)
+  (fun (m : Table) (b c : Option Nat) => twoKeys (edit 1 c (edit 1 b m)))
+  (fun (m : Table) (b c : Option Nat) => twoKeys (edit 1 c m)) := refl
+def lawCommute : Path (Table -> Option Nat -> Option Nat -> Two)
+  (fun (m : Table) (b c : Option Nat) => twoKeys (edit 2 c (edit 1 b m)))
+  (fun (m : Table) (b c : Option Nat) => twoKeys (edit 1 b (edit 2 c m))) := refl
+
+-- PDF page 3. Keep the reply together with the rest of the word.
+def lawPopEmpty : Path Pop (pop nilQ) (pair none nilQ) := refl
+def lawPopFirst : Path (Nat -> Pop)
+  (fun (a : Nat) => pop (push a nilQ)) (fun (a : Nat) => pair (some a) nilQ) := refl
+def lawFifo : Path (Nat -> Nat -> Pop)
+  (fun (a b : Nat) => pop (push b (push a nilQ)))
+  (fun (a b : Nat) => pair (some a) (fmCons Nat b nilQ)) := refl
+def lawDuplicates : Path (Prod Pop (Option Nat))
+  (pair (pop twiceQ) (atQ 1 twiceQ)) (pair (pair (some 7) (fmCons Nat 7 nilQ)) (some 7)) := refl
+def lawFeed : Path (Queue -> Nat -> Nat -> Queue)
+  (fun (q : Queue) (a b : Nat) => push b (push a q))
+  (fun (q : Queue) (a b : Nat) => feed (fmMul Nat (fmEta Nat a) (fmEta Nat b)) q) :=
+  fun (i : I) => fun (q : Queue) (a b : Nat) => fmAssoc Nat q (fmEta Nat a) (fmEta Nat b) i
+
+-- PDF pages 1 and 4. Keep the other component in each result.
+def lawReadMap : Path (StateS -> Nat -> Option (Prod (Option Nat) StateS))
+  (fun (s : StateS) (k : Nat) => getS k s)
+  (fun (s : StateS) (k : Nat) => some (pair (first s k) s)) := refl
+def lawSet : Path (StateS -> Nat -> Option Nat -> Option (Prod Unit StateS))
+  (fun (s : StateS) (k : Nat) (b : Option Nat) => setS k b s)
+  (fun (s : StateS) (k : Nat) (b : Option Nat) => some (pair unit (pair (edit k b (first s)) (second s)))) := refl
+def lawQueue : Path (Table -> Nat -> Prod (Option (Prod Unit StateS))
+    (Prod (Option (Prod (Option Nat) StateS)) (Prod (Option (Prod (Option Nat) StateS)) (Option (Prod Nat StateS)))))
+  (fun (m : Table) (a : Nat) => requestsQ (pair m twiceQ) a)
+  (fun (m : Table) (a : Nat) => pair (some (pair unit (pair m (push a twiceQ))))
+    (pair (some (pair (some 7) (pair m (fmCons Nat 7 nilQ))))
+      (pair (some (pair (some 7) (pair m twiceQ))) (some (pair 2 (pair m twiceQ)))))) := refl
+def lawSeparate : Path (Table -> Nat -> Option Nat -> Option (Prod (Option Nat) StateS))
+  (fun (m : Table) (k : Nat) (b : Option Nat) =>
+    runCall StateS Unit (Option Nat) (setS k b) (fun (u : Unit) => deqS) (pair m twiceQ))
+  (fun (m : Table) (k : Nat) (b : Option Nat) =>
+    runCall StateS (Option Nat) (Option Nat) deqS
+      (fun (a : Option Nat) => runCall StateS Unit (Option Nat) (setS k b)
+        (fun (u : Unit) => ret StateS (Option Nat) a)) (pair m twiceQ)) := refl
+-- PDF pages 3 and 4. Probe the second item and retain the residual word.
+def lawProbe : Path (Table -> Done)
+  (fun (m : Table) => tx probeOne (pair m twiceQ))
+  (fun (m : Table) => pair (some (atQ 1 twiceQ)) (pair m (fmCons Nat 7 nilQ))) := refl
+
+-- PDF page 7. Reserve only after a successful removal.
+def save : Nat -> (Nat -> Nat) -> Nat -> Action StateS (Option Nat) :=
+  fun (k : Nat) (f : Nat -> Nat) (a : Nat) =>
+    runCall StateS (Option Nat) (Option Nat) (getS k) (fun (v : Option Nat) =>
+      option (runCall StateS Unit (Option Nat) (setS k (some (f a)))
+        (fun (u : Unit) => ret StateS (Option Nat) (some a)))
+        (fun (x : Nat) => abortRef StateS (Option Nat)) v)
+def archive : Nat -> (Nat -> Nat) -> Action StateS (Option Nat) :=
+  fun (k : Nat) (f : Nat -> Nat) => runCall StateS (Option Nat) (Option Nat) deqS
+    (fun (r : Option Nat) (s : StateS) =>
+      option (ret StateS (Option Nat) none s) (fun (a : Nat) => save k f a s) r)
+def putThenSave : Nat -> Action StateS (Option Nat) :=
+  fun (a : Nat) => runCall StateS Unit (Option Nat) (setS 1 (some a))
+    (fun (u : Unit) => archive 1 (fun (n : Nat) => n))
+-- PDF page 8. Use the list length and positive capacity two.
+def boundedPush : Nat -> Action StateS Unit :=
+  fun (a : Nat) (s : StateS) =>
+    flagIf (natLe 2 (len Nat (second s))) (abortRef StateS Unit s) (enqS a s)
+def fillAfterEdit : Action StateS (Option Nat) :=
+  runCall StateS Unit (Option Nat) (setS 1 (some 3)) (fun (u : Unit) =>
+    runCall StateS Unit (Option Nat) (boundedPush 10) (fun (v : Unit) =>
+      runCall StateS Unit (Option Nat) (boundedPush 20) (fun (w : Unit) => peekS)))
+
+-- PDF page 7. Empty, free and occupied inputs have different hypotheses.
+def lawNoWork : Path (Table -> Nat -> (Nat -> Nat) -> Done)
+  (fun (m : Table) (k : Nat) (f : Nat -> Nat) => tx (archive k f) (pair m nilQ))
+  (fun (m : Table) (k : Nat) (f : Nat -> Nat) => pair (some none) (pair m nilQ)) := refl
+def lawArchived : Path ((Nat -> Nat) -> Nat -> Nat -> Done)
+  (fun (f : Nat -> Nat) (a b : Nat) => tx (archive 1 f) (pair emptyM (lineQ a b)))
+  (fun (f : Nat -> Nat) (a b : Nat) =>
+    pair (some (some a)) (pair (edit 1 (some (f a)) emptyM) (fmCons Nat b nilQ))) := refl
+def lawRollback : Path ((Nat -> Nat) -> Nat -> Nat -> Nat -> Done)
+  (fun (f : Nat -> Nat) (a b v : Nat) => tx (archive 1 f) (pair (edit 1 (some v) emptyM) (lineQ a b)))
+  (fun (f : Nat -> Nat) (a b v : Nat) => pair none (pair (edit 1 (some v) emptyM) (lineQ a b))) := refl
+-- PDF pages 4 and 7. The key becomes occupied in this transaction.
+def lawLateCollision : Path (Table -> Nat -> Done)
+  (fun (m : Table) (a : Nat) => tx (putThenSave a) (pair m twiceQ))
+  (fun (m : Table) (a : Nat) => pair none (pair m twiceQ)) := refl
+-- PDF pages 4 and 8. The second push finds the last slot in use.
+def lawLateFull : Path (Table -> Done)
+  (fun (m : Table) => tx fillAfterEdit (pair m (fmEta Nat 9)))
+  (fun (m : Table) => pair none (pair m (fmEta Nat 9))) := refl
+
+-- PDF page 4 with Q5. Only success carries a candidate state.
+def Reason : Type 0 := Sum Unit Unit
+def occupied : Reason := inl unit
+def fullQ : Reason := inr unit
+def Verdict : Type 0 := Sum Reason (Option Nat)
+def AttemptS : Type 0 := Sum Reason (Prod (Option Nat) StateS)
+def PlanS : Type 0 := StateS -> AttemptS
+def Compared : Type 0 := Prod (Prod Verdict StateS) Done
+def comparePlan : PlanS -> StateS -> Compared :=
+  fun (p : PlanS) (s : StateS) =>
+    either (fun (r : Reason) => pair (pair (inl r) s) (pair none s))
+      (fun (t : Prod (Option Nat) StateS) =>
+        pair (pair (inr (first t)) (second t)) (pair (some (first t)) (second t))) (p s)
+def ident : Nat -> Nat := fun (a : Nat) => a
+-- PDF page 7. Test the key only in the nonempty arm.
+def trySave : Nat -> PlanS := fun (k : Nat) (s : StateS) =>
+  option (inr (pair none s)) (fun (a : Nat) =>
+    option (inr (pair (some a) (pair (edit k (some a) (first s)) (second (pop (second s))))))
+      (fun (v : Nat) => inl occupied) (first s k)) (first (pop (second s)))
+def planEdit : Nat -> Option Nat -> PlanS -> PlanS :=
+  fun (k : Nat) (b : Option Nat) (next : PlanS) (s : StateS) =>
+    next (pair (edit k b (first s)) (second s))
+def tryPutSave : Nat -> PlanS := fun (a : Nat) => planEdit 1 (some a) (trySave 1)
+def tryAgain : PlanS := planEdit 1 (some 0) (planEdit 1 none (trySave 1))
+def againRef : Action StateS (Option Nat) :=
+  runCall StateS Unit (Option Nat) (setS 1 (some 0)) (fun (u : Unit) =>
+    runCall StateS Unit (Option Nat) (setS 1 none) (fun (v : Unit) => archive 1 ident))
+-- PDF page 8. A full queue stops the whole plan.
+def planPush : Nat -> PlanS -> PlanS :=
+  fun (a : Nat) (next : PlanS) (s : StateS) =>
+    flagIf (natLe 2 (len Nat (second s))) (inl fullQ)
+      (next (pair (first s) (push a (second s))))
+def tryFill : PlanS := planEdit 1 (some 3) (planPush 10 (planPush 20
+  (fun (s : StateS) => inr (pair (atQ 0 (second s)) s))))
+
+-- PDF pages 4, 7 and 8 with Q5. Check the reason before projection.
+def lawCheckEmpty : Path (Table -> Nat -> Compared)
+  (fun (m : Table) (k : Nat) => comparePlan (trySave k) (pair m nilQ))
+  (fun (m : Table) (k : Nat) => pair (pair (inr none) (pair m nilQ))
+    (tx (archive k ident) (pair m nilQ))) := refl
+def lawCheckFree : Path (Nat -> Nat -> Compared)
+  (fun (a b : Nat) => comparePlan (trySave 1) (pair emptyM (lineQ a b)))
+  (fun (a b : Nat) => pair
+    (pair (inr (some a)) (pair (edit 1 (some a) emptyM) (fmCons Nat b nilQ)))
+    (tx (archive 1 ident) (pair emptyM (lineQ a b)))) := refl
+def lawCheckBusy : Path (Nat -> Nat -> Nat -> Compared)
+  (fun (v a b : Nat) => comparePlan (trySave 1) (pair (edit 1 (some v) emptyM) (lineQ a b)))
+  (fun (v a b : Nat) => pair
+    (pair (inl occupied) (pair (edit 1 (some v) emptyM) (lineQ a b)))
+    (tx (archive 1 ident) (pair (edit 1 (some v) emptyM) (lineQ a b)))) := refl
+def lawCheckLate : Path (Table -> Nat -> Compared)
+  (fun (m : Table) (a : Nat) => comparePlan (tryPutSave a) (pair m twiceQ))
+  (fun (m : Table) (a : Nat) => pair (pair (inl occupied) (pair m twiceQ))
+    (tx (putThenSave a) (pair m twiceQ))) := refl
+def lawCheckFull : Path (Table -> Compared)
+  (fun (m : Table) => comparePlan tryFill (pair m (fmEta Nat 9)))
+  (fun (m : Table) => pair (pair (inl fullQ) (pair m (fmEta Nat 9)))
+    (tx fillAfterEdit (pair m (fmEta Nat 9)))) := refl
+-- PDF pages 2, 4 and 7. A second edit can free the same key.
+def lawEditAgain : Path (Table -> Compared)
+  (fun (m : Table) => comparePlan tryAgain (pair m twiceQ))
+  (fun (m : Table) => pair
+    (pair (inr (some 7)) (pair (edit 1 (some 7) (edit 1 none (edit 1 (some 0) m))) (fmCons Nat 7 nilQ)))
+    (tx againRef (pair m twiceQ))) := refl
+
+-- Vary both observed replies along paths. Keep the initial state fixed.
+def archiveView : Table -> Queue -> Nat -> (Nat -> Nat) -> Pop -> Option Nat -> Done :=
+  fun (m : Table) (q : Queue) (k : Nat) (f : Nat -> Nat) (r : Pop) (v : Option Nat) =>
+    finish StateS (Option Nat) (pair m q)
+      (option (ret StateS (Option Nat) none (pair m (second r)))
+        (fun (a : Nat) => (option
+          (runCall StateS Unit (Option Nat) (setS k (some (f a)))
+            (fun (u : Unit) => ret StateS (Option Nat) (some a)))
+          (fun (z : Nat) => abortRef StateS (Option Nat)) v) (pair m (second r)))
+        (first r))
+
+-- PDF page 7. Keep the entire old map and arbitrary residual word.
+def lawFreeView : Path ((m : Table) -> (q : Queue) -> (k a : Nat) -> (t : Queue) ->
+    (f : Nat -> Nat) -> Path Pop (pop q) (pair (some a) t) -> Path (Option Nat) (m k) none -> Done)
+  (fun (m : Table) (q : Queue) (k a : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) none) =>
+    tx (archive k f) (pair m q))
+  (fun (m : Table) (q : Queue) (k a : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) none) =>
+    pair (some (some a)) (pair (edit k (some (f a)) m) t)) :=
+  fun (i : I) => fun (m : Table) (q : Queue) (k a : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) none) =>
+    archiveView m q k f (p @ i) (h @ i)
+def lawBusyView : Path ((m : Table) -> (q : Queue) -> (k a v : Nat) -> (t : Queue) ->
+    (f : Nat -> Nat) -> Path Pop (pop q) (pair (some a) t) -> Path (Option Nat) (m k) (some v) -> Done)
+  (fun (m : Table) (q : Queue) (k a v : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) (some v)) =>
+    tx (archive k f) (pair m q))
+  (fun (m : Table) (q : Queue) (k a v : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) (some v)) =>
+    pair none (pair m q)) :=
+  fun (i : I) => fun (m : Table) (q : Queue) (k a v : Nat) (t : Queue) (f : Nat -> Nat)
+    (p : Path Pop (pop q) (pair (some a) t)) (h : Path (Option Nat) (m k) (some v)) =>
+    archiveView m q k f (p @ i) (h @ i)
+
+-- PDF page 3. Two pointwise paths give one queue path.
+def lawQueueExtTwo : Path ((a b x y : Nat) ->
+    ((n : Nat) -> Path (Option Nat) (atQ n (lineQ a b)) (atQ n (lineQ x y))) -> Queue)
+  (fun (a b x y : Nat) (p : (n : Nat) -> Path (Option Nat) (atQ n (lineQ a b)) (atQ n (lineQ x y))) =>
+    lineQ a b)
+  (fun (a b x y : Nat) (p : (n : Nat) -> Path (Option Nat) (atQ n (lineQ a b)) (atQ n (lineQ x y))) =>
+    lineQ x y) :=
+  fun (i : I) => fun (a b x y : Nat)
+    (p : (n : Nat) -> Path (Option Nat) (atQ n (lineQ a b)) (atQ n (lineQ x y))) =>
+    lineQ (option 0 ident (p 0 @ i)) (option 0 ident (p 1 @ i))

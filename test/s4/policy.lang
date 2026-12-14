@@ -1,0 +1,13 @@
+-- PDF pages 1 and 4 with Q10. Return the sole reply.
+def single : Nat -> FreeMon Nat := fun (tag : Nat) =>
+  fmCons Nat 5 (fmCons Nat tag (fmCons Nat 3 (fmCons Nat 0 (fmEta Nat 0))))
+def lawDirect : Path (Prod (Prod Nat Flag) (Prod Nat Flag))
+  (pair (programInfo Nat Nat Nat (Option Nat) (single 5))
+        (programInfo Nat Nat Nat (Option Nat) (single 6)))
+  (pair (pair 2 flagYes) (pair 2 flagNo)) := refl
+-- PDF page 4 with Q10. Peek can select an empty branch before dequeue.
+def noEdit : FreeMon Nat := fmCons Nat 3 (fmCons Nat 0 (fmEta Nat 0))
+def branch : FreeMon Nat := fmCons Nat 13 (fmCons Nat 6
+  (fmCons Nat 11 (fmCons Nat 8 (fmCons Nat 0 (fmMul Nat noEdit (single 5))))))
+def lawEitherArm : Path (Prod Nat Flag)
+  (programInfo Nat Nat Nat (Option Nat) branch) (pair 5 flagYes) := refl

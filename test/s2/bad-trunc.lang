@@ -1,0 +1,1 @@
+def expose : Trunc1 Nat -> Nat := fun (t : Trunc1 Nat) => fold (fun (x : Nat) => x) t

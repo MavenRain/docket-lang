@@ -1,0 +1,1 @@
+def InputType : Type 0 := Unit

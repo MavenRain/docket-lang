@@ -1,0 +1,121 @@
+def ceilingWord : U256 := 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffu
+def sumCost : (x y : U256) -> Option U256 := fun (x y : U256) =>
+  bind (u256AddFits x y) (fun (w : U256AddFits x y) => some (u256Add x y w))
+def reserveCost : U256 -> U256 -> U256 -> U256 -> Option U256 :=
+  fun (owed value gas cap : U256) =>
+    bind (u256MulFits gas cap) (fun (w : U256MulFits gas cap) =>
+      bind (sumCost value (u256Mul gas cap w)) (fun (n : U256) => sumCost owed n))
+def gap : U256 -> U256 -> Prod U256 Nat := fun (cost available : U256) =>
+  pair (u256Sub cost available) (flagIf (u256Le cost available) 0 1)
+def funding : U256 -> U256 -> U256 -> Prod U256 (Prod U256 Nat) :=
+  fun (cost balance pending : U256) =>
+    pair (u256Sub balance pending) (gap cost (u256Sub balance pending))
+def networkCheck : Nat -> Nat -> Flag -> Nat := fun (want got : Nat) (fees : Flag) =>
+  flagIf (natEq want got) (flagIf fees 0 4) 3
+def claimCheck : Flag -> Flag -> Prod Nat Nat := fun (accepted enough : Flag) =>
+  pair (flagIf accepted (flagIf enough 0 7) 6) 0
+def again : Flag -> Flag -> Flag -> Nat := fun (nonce fees enough : Flag) =>
+  flagIf nonce (flagIf fees (flagIf enough 0 7) 4) 8
+def isEmpty : Nat -> Nat -> Nat -> Nat -> Flag := fun (used head count cells : Nat) =>
+  flagIf (natEq used 0) (flagIf (natEq head 0)
+    (flagIf (natEq count 0) (natEq cells 0) flagNo) flagNo) flagNo
+def noRecord : Option Nat := none
+def recordIf : Flag -> Flag -> Flag -> Flag -> Flag -> Nat -> Option Nat :=
+  fun (success address code empty closed : Flag) (id : Nat) =>
+    flagIf success (flagIf address (flagIf code (flagIf empty
+      (flagIf closed (some id) noRecord) noRecord) noRecord) noRecord) noRecord
+def reconcile : U256 -> Flag -> Prod Nat (Prod U256 Nat) :=
+  fun (h : U256) (known : Flag) => pair (flagIf known 0 11) (pair h 0)
+def readStatus : Nat -> Nat -> Nat := fun (s n : Nat) =>
+  flagIf (natEq s 0)
+    (flagIf (natLe 180 n) (flagIf (natLe n 16820) 0 134) 134)
+    (flagIf (natEq s 1) 135 (flagIf (natEq s 2) 136 134))
+
+-- PDF page 7 excludes fees from the collection theorem.
+-- These separate host laws use SPEC 7. Add a setup cost to the same payer.
+def lawReserve : Path (Option U256)
+  (bind (reserveCost 0u 7u 10u 3u)
+    (fun (x : U256) => reserveCost x 2u 4u 5u)) (some 59u) := refl
+-- PDF page 7. Refuse a product, value sum or payer sum over the limit.
+def lawOverflow : Path (Prod (Option U256) (Prod (Option U256) (Option U256)))
+  (pair (reserveCost 0u 0u ceilingWord 2u)
+    (pair (reserveCost 0u ceilingWord 1u 1u) (reserveCost ceilingWord 0u 1u 1u)))
+  (pair none (pair none none)) := refl
+-- PDF pages 4 and 7. Keep spendable balance, shortfall and request count.
+def lawBalance : Path (Prod (Prod U256 (Prod U256 Nat))
+  (Prod (Prod U256 (Prod U256 Nat)) (Prod U256 (Prod U256 Nat))))
+  (pair (funding 59u 66u 7u) (pair (funding 59u 65u 7u) (funding 59u 2u 7u)))
+  (pair (pair 59u (pair 0u 0)) (pair (pair 58u (pair 1u 1)) (pair 0u (pair 59u 1)))) := refl
+-- PDF pages 4 and 7. Test the chain and fees before the funding decision.
+def lawNetwork : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (networkCheck 2017 11155111 flagNo) (pair (networkCheck 11155111 11155111 flagNo)
+    (pair (networkCheck 2017 2017 flagYes) (networkCheck 11155111 11155111 flagYes))))
+  (pair 3 (pair 4 (pair 0 0))) := refl
+-- PDF page 7. A claim alone cannot remove the deficit. No live actions.
+def lawFunding : Path (Prod (Prod Nat Nat) (Prod (Prod Nat Nat) (Prod Nat Nat)))
+  (pair (claimCheck flagNo flagNo) (pair (claimCheck flagYes flagNo) (claimCheck flagYes flagYes)))
+  (pair (pair 6 0) (pair (pair 7 0) (pair 0 0))) := refl
+-- PDF pages 4 and 7. Check the second snapshot. Retain distinct failures.
+def lawRecheck : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (again flagNo flagNo flagNo) (pair (again flagYes flagNo flagYes)
+    (pair (again flagYes flagYes flagNo) (again flagYes flagYes flagYes))))
+  (pair 8 (pair 4 (pair 7 0))) := refl
+-- PDF pages 1, 5 and 8. Head and count zero. Both slot families absent.
+def lawEmpty : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (isEmpty 0 0 0 0) (pair (isEmpty 1 0 0 0) (pair (isEmpty 0 1 0 0)
+    (pair (isEmpty 0 0 1 0) (isEmpty 0 0 0 1)))))
+  (pair flagYes (pair flagNo (pair flagNo (pair flagNo flagNo)))) := refl
+-- PDF pages 5 and 6. No record on failure. Require the closed T1 policy.
+def lawReceipt : Path (Prod (Option Nat) (Prod (Option Nat) (Prod (Option Nat)
+  (Prod (Option Nat) (Prod (Option Nat) (Option Nat))))))
+  (pair (recordIf flagYes flagYes flagYes flagYes flagYes 42)
+    (pair (recordIf flagNo flagYes flagYes flagYes flagYes 42)
+    (pair (recordIf flagYes flagNo flagYes flagYes flagYes 42)
+    (pair (recordIf flagYes flagYes flagNo flagYes flagYes 42)
+    (pair (recordIf flagYes flagYes flagYes flagNo flagYes 42)
+          (recordIf flagYes flagYes flagYes flagYes flagNo 42))))))
+  (pair (some 42) (pair none (pair none (pair none (pair none none))))) := refl
+-- PDF page 7. Lost reply. Retain any hash and allow zero new submissions.
+def lawUnknown : Path (U256 -> Prod Nat (Prod U256 Nat))
+  (fun (h : U256) => reconcile h flagNo)
+  (fun (h : U256) => pair 11 (pair h 0)) := refl
+-- PDF pages 4 and 5. One bounded WASI reply, separate from any result.
+def lawService : Path (Prod Nat (Prod Nat (Prod Nat (Prod Nat (Prod Nat Nat)))))
+  (pair (readStatus 0 179) (pair (readStatus 0 16820) (pair (readStatus 0 16821)
+    (pair (readStatus 1 0) (pair (readStatus 2 0) (readStatus 3 0))))))
+  (pair 134 (pair 0 (pair 134 (pair 135 (pair 136 134))))) := refl
+def showQuote : Flag -> U256 -> Option U256 := fun (complete : Flag) (x : U256) =>
+  flagIf complete (some x) none
+def checkValue : Flag -> U256 -> Nat := fun (create : Flag) (value : U256) =>
+  flagIf create (flagIf (u256Le value 0u) 0 19) 0
+def sameHash : U256 -> U256 -> Flag := fun (x y : U256) =>
+  flagIf (u256Le x y) (u256Le y x) flagNo
+def matchReceipt : U256 -> U256 -> U256 -> Flag := fun (expected saved got : U256) =>
+  flagIf (sameHash expected saved) (sameHash saved got) flagNo
+def planExit : Nat -> Flag -> Nat := fun (code : Nat) (written : Flag) =>
+  flagIf written (flagIf (natLe code 1) 0 code) 138
+-- PDF pages 4 and 7. A partial quote supplies no funding observation.
+def lawQuote : Path (U256 -> Prod (Option U256) (Option U256))
+  (fun (x : U256) => pair (showQuote flagNo x) (showQuote flagYes x))
+  (fun (x : U256) => pair none (some x)) := refl
+-- PDF page 5. The pinned loader refuses value. Setup only reserves it.
+def lawCreation : Path (Prod Nat (Prod Nat Nat))
+  (pair (checkValue flagYes 0u) (pair (checkValue flagYes 7u) (checkValue flagNo 7u)))
+  (pair 0 (pair 19 0)) := refl
+-- PDF pages 5 and 7. Check both fixture identities before a record.
+def lawBinding : Path (Prod Flag (Prod Flag Flag))
+  (pair (matchReceipt 42u 42u 42u)
+    (pair (matchReceipt 42u 41u 41u) (matchReceipt 42u 42u 41u)))
+  (pair flagYes (pair flagNo flagNo)) := refl
+-- PDF page 7. Only the two complete local outcomes exit successfully.
+def lawExit : Path (Prod Nat (Prod Nat (Prod Nat (Prod Nat Nat))))
+  (pair (planExit 0 flagYes) (pair (planExit 1 flagYes) (pair (planExit 11 flagYes)
+    (pair (planExit 133 flagYes) (planExit 1 flagNo)))))
+  (pair 0 (pair 0 (pair 11 (pair 133 138)))) := refl
+def wasiExit : Nat -> Prod Nat Nat := fun (result : Nat) =>
+  pair (flagIf (natLe result 125) result 1) result
+-- PDF page 7. Retain the full diagnostic when the process needs a small exit.
+def lawWasiExit : Path (Prod (Prod Nat Nat) (Prod (Prod Nat Nat)
+  (Prod (Prod Nat Nat) (Prod Nat Nat))))
+  (pair (wasiExit 0) (pair (wasiExit 19) (pair (wasiExit 128) (wasiExit 138))))
+  (pair (pair 0 0) (pair (pair 19 19) (pair (pair 1 128) (pair 1 138)))) := refl

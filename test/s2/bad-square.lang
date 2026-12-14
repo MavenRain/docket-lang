@@ -1,0 +1,3 @@
+-- PDF page 3. A square cannot change an endpoint to another length.
+def lawWrongFace : Path Nat 1 2 :=
+  fun (i : I) => len Nat (fmSquash Nat (fmEta Nat 0) (fmEta Nat 0) refl refl i i1)

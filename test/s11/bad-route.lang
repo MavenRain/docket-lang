@@ -1,0 +1,7 @@
+def writer : (S : Type 0) -> Nat -> Nat -> S -> S -> Prod Nat S :=
+  fun (S : Type 0) (route valid : Nat) (old new : S) =>
+    flagIf (natEq route 4)
+      (flagIf (natEq valid 1) (pair 0 new) (pair 139 old))
+      (pair 139 old)
+-- PDF pages 4, 6 and 7. This false claim would let T7 commit a write.
+def lawBadRoute : Path (Prod Nat Nat) (writer Nat 7 1 23 42) (pair 0 42) := refl

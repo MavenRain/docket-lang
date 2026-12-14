@@ -1,0 +1,3 @@
+-- PDF pages 4 and 7. Q10. An unchanged store still needs T6.
+def writerCode : Nat -> Prod Nat Nat := fun (s : Nat) => pair 130 s
+def lawBadPublic : Path (Prod Nat Nat) (writerCode 7) (pair 1 7) := refl

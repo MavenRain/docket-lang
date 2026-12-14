@@ -1,0 +1,1 @@
+def sourceFn : Nat -> Nat := fun (x : Nat) => 9

@@ -1,0 +1,3 @@
+-- PDF pages 1 and 2. The type of Witness is unchanged.
+def Witness : Type 0 := Path Nat 3 4
+def witnessValue : Witness := refl

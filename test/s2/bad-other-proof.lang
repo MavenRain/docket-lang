@@ -1,0 +1,2 @@
+def stale : (a b : Nat) -> AddFits a 0 -> Nat :=
+  fun (a b : Nat) (p : AddFits a 0) => natAdd a b p

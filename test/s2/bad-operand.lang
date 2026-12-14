@@ -1,0 +1,4 @@
+def ret : FreeMon Nat := fmCons Nat 3 (fmCons Nat 0 (fmCons Nat 128 (fmUnit Nat)))
+def eraseCode : FreeMon Nat := fmCons Nat 6 (fmCons Nat 3 (fmCons Nat 0 ret))
+def tree : FreeMon Nat := fmCons Nat 8 (fmCons Nat 7 eraseCode)
+def wrongKey : Prod Nat Flag := programInfo U256 Nat Nat Unit tree

@@ -1,0 +1,6 @@
+-- PDF page 8. Count iterations when a variable supplies the step.
+def manySteps : (Nat -> Nat) -> Nat -> Nat :=
+  fun (step : Nat -> Nat) (n : Nat) => fold step n 1024
+def slowStep : Nat -> Nat := fun (n : Nat) => fold (fun (x : Nat) => x) n 1024
+def deferredWork : Nat -> Nat := manySteps slowStep
+def lawWork : Path (Nat -> Nat) deferredWork deferredWork := refl

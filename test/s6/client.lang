@@ -1,0 +1,75 @@
+def inspectRun : (S : Type 0) -> Flag -> Nat -> S -> S ->
+  Prod (Prod Nat S) (Prod Nat S) :=
+  fun (S : Type 0) (writer : Flag) (tag : Nat) (old new : S) =>
+    pair (pair (flagIf writer 130 0) old) (pair tag (flagIf (natEq tag 0) new old))
+def absent : Option Nat := none
+def readOption : Nat -> Nat -> Prod Nat (Option Nat) :=
+  fun (tag value : Nat) => pair tag (flagIf (natEq tag 1) (some value) absent)
+def checkInput : Flag -> Flag -> Flag -> Nat :=
+  fun (record store fresh : Flag) =>
+    flagIf record (flagIf store (flagIf fresh 0 131) 129) 133
+def hostCode : Nat -> Nat -> Nat :=
+  fun (status n : Nat) =>
+    flagIf (natEq status 0)
+      (flagIf (natLe 180 n) (flagIf (natLe n 16820) 0 134) 134)
+      (flagIf (natEq status 1) 135 (flagIf (natEq status 2) 136 134))
+
+-- PDF pages 4 to 8. The second projection is a local observation.
+-- A refusal keeps the public state. The first tag is the public code.
+def lawCandidate : Path ((S : Type 0) -> S -> S ->
+  Prod (Prod Nat S) (Prod Nat S))
+  (fun (S : Type 0) (old new : S) => inspectRun S flagYes 0 old new)
+  (fun (S : Type 0) (old new : S) => pair (pair 130 old) (pair 0 new)) := refl
+-- PDF pages 7 and 8. Compare both stops before the rollback projection.
+def lawRestore : Path ((S : Type 0) -> S -> S ->
+  Prod (Prod (Prod Nat S) (Prod Nat S)) (Prod (Prod Nat S) (Prod Nat S)))
+  (fun (S : Type 0) (old new : S) => pair
+    (inspectRun S flagYes 1 old new) (inspectRun S flagYes 2 old new))
+  (fun (S : Type 0) (old new : S) => pair
+    (pair (pair 130 old) (pair 1 old)) (pair (pair 130 old) (pair 2 old))) := refl
+-- PDF pages 1 and 4. A read returns the same state on both sides.
+def lawRead : Path ((S : Type 0) -> S -> Prod (Prod Nat S) (Prod Nat S))
+  (fun (S : Type 0) (s : S) => inspectRun S flagNo 0 s s)
+  (fun (S : Type 0) (s : S) => pair (pair 0 s) (pair 0 s)) := refl
+-- PDF pages 1 and 5. Keep the option byte even when the payload is zero.
+def lawOption : Path (Prod (Prod Nat (Option Nat)) (Prod Nat (Option Nat)))
+  (pair (readOption 0 0) (readOption 1 0)) (pair (pair 0 none) (pair 1 (some 0))) := refl
+-- PDF pages 5 and 6. An invalid snapshot and a stale call are separate.
+def lawOrder : Path (Prod Nat (Prod Nat (Prod Nat Nat)))
+  (pair (checkInput flagNo flagYes flagYes)
+    (pair (checkInput flagYes flagNo flagNo)
+      (pair (checkInput flagYes flagYes flagNo) (checkInput flagYes flagYes flagYes))))
+  (pair 133 (pair 129 (pair 131 0))) := refl
+-- PDF pages 4 and 5. A host error cannot give a program result.
+def lawService : Path (Prod Nat (Prod Nat (Prod Nat (Prod Nat (Prod Nat Nat)))))
+  (pair (hostCode 0 16820) (pair (hostCode 0 16821) (pair (hostCode 1 0)
+    (pair (hostCode 2 0) (pair (hostCode 3 0) (hostCode 0 0))))))
+  (pair 0 (pair 134 (pair 135 (pair 136 (pair 134 134))))) := refl
+-- PDF pages 4 and 5. Refuse an invalid address before a transfer.
+-- Eight pages. Use 124 input bytes, 16820 output bytes and a u32 size.
+-- These are the three end checks. Check disjointness separately.
+def inMemory : Nat -> Nat -> Nat -> Flag :=
+  fun (request reply written : Nat) =>
+    flagIf (natLe request 524164)
+      (flagIf (natLe reply 507468) (natLe written 524284) flagNo) flagNo
+def lawSpans : Path (Prod Flag (Prod Flag (Prod Flag (Prod Flag Flag))))
+  (pair (inMemory 524164 0 16820)
+    (pair (inMemory 0 507468 524284)
+      (pair (inMemory 524165 0 16820)
+        (pair (inMemory 0 507469 124) (inMemory 0 124 4294967296)))))
+  (pair flagYes (pair flagYes (pair flagNo (pair flagNo flagNo)))) := refl
+-- PDF pages 5 and 6. A stored value must fit in the available space.
+-- Compare the last possible offset and the next one for each width.
+def fitsAccess : Nat -> Nat -> Flag := fun (width offset : Nat) =>
+  flagIf (natEq width 1) (natLe offset 524287)
+    (flagIf (natEq width 2) (natLe offset 524286)
+      (flagIf (natEq width 4) (natLe offset 524284)
+        (flagIf (natEq width 8) (natLe offset 524280) flagNo)))
+def lawAccess : Path (Prod (Prod Flag Flag) (Prod (Prod Flag Flag)
+  (Prod (Prod Flag Flag) (Prod Flag Flag))))
+  (pair (pair (fitsAccess 1 524287) (fitsAccess 1 524288))
+    (pair (pair (fitsAccess 2 524286) (fitsAccess 2 524287))
+      (pair (pair (fitsAccess 4 524284) (fitsAccess 4 524285))
+        (pair (fitsAccess 8 524280) (fitsAccess 8 524281)))))
+  (pair (pair flagYes flagNo) (pair (pair flagYes flagNo)
+    (pair (pair flagYes flagNo) (pair flagYes flagNo)))) := refl

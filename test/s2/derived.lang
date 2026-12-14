@@ -1,0 +1,15 @@
+-- PDF pages 1, 2 and 4. Keep the value and each tag through conversion.
+def lawOptions : Path (Prod (Prod (Option Nat) (Option Nat)) (Prod (Opt Nat) (Opt Nat)))
+  (pair (pair (fromOpt Nat (toOpt Nat none)) (fromOpt Nat (toOpt Nat (some 9))))
+        (pair (toOpt Nat (fromOpt Nat (inl unit))) (toOpt Nat (fromOpt Nat (inr 9)))))
+  (pair (pair none (some 9)) (pair (inl unit) (inr 9))) := refl
+def lawProduct : Path ((A B : Type 0) -> A -> B -> Prod (Prod A B) (Product A B))
+  (fun (A B : Type 0) (x : A) (y : B) =>
+    pair (fromProduct A B (toProduct A B (pair x y))) (toProduct A B (fromProduct A B (pack x y))))
+  (fun (A B : Type 0) (x : A) (y : B) => pair (pair x y) (pack x y)) := refl
+def lawValue : Path ((A : Type 0) -> A -> Prod (Option A) (Opt A))
+  (fun (A : Type 0) (a : A) => pair (fromOpt A (toOpt A (some a))) (toOpt A (fromOpt A (inr a))))
+  (fun (A : Type 0) (a : A) => pair (some a) (inr a)) := refl
+def lawAbsence : Path ((A : Type 0) -> Prod (Option A) (Opt A))
+  (fun (A : Type 0) => pair (fromOpt A (toOpt A none)) (toOpt A (fromOpt A (inl unit))))
+  (fun (A : Type 0) => pair none (inl unit)) := refl

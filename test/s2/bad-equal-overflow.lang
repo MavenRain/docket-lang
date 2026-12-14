@@ -1,0 +1,2 @@
+-- PDF page 8. Two failed operations cannot prove a path.
+def lawOverflow : Path Nat (natAdd 18446744073709551615 1 fits) (natAdd 18446744073709551615 2 fits) := refl

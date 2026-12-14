@@ -1,0 +1,8 @@
+-- PDF page 1. Check the dependent edge and both its faces.
+def line : PathP (fun (i : I) => Nat) 3 3 := fun (j : I) => 3
+def lawLine : Path (Prod Nat Nat) (pair (line @ i0) (line @ i1)) (pair 3 3) := refl
+def lawMove : Path Nat (transp (fun (i : I) => Nat) i0 4) 4 := refl
+def lawFill : Path Nat (hcomp Nat i1 (fun (i : I) => [ i1 -> 5 ]) 5) 5 := refl
+def lawNatural : Path ((p : Path Nat 2 2) -> Nat)
+  (fun (p : Path Nat 2 2) => 2) (fun (p : Path Nat 2 2) => 2) :=
+  fun (i : I) => fun (p : Path Nat 2 2) => p @ i
