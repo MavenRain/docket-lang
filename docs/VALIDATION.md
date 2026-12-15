@@ -1,5 +1,66 @@
 # Validation
 
+## O5 and O6 offline checks
+
+Start with the private S14 commit `8f3001f` and the O5 and O6
+changes. Use a fresh source copy for `make -j1 check`. The full
+gate now includes the recorded reads in `check-client` and six
+programs in `check-profile`. Run `make -j1 check-browser` and
+`make -j1 check-profile-write` separately.
+
+For each new file, run `build/langc check --json FILE`. The first
+checks failed with `NAME_UNKNOWN` before the model definitions were
+present. The last column gives the final number of paths. The
+paths check the models. Compare the implementations separately.
+
+| File | Initial failing laws | Paths |
+| --- | --- | ---: |
+| [Recorded reads](../test/s6/recorded.lang) | `lawReadSet`, then `lawCellWord` | 3 |
+| [Program binding and gas](../test/s10/profile.lang) | `lawProgramBinding`, then `lawDataCost` | 3 |
+| [Retained receipts](../test/s11/retained.lang) | `lawRetained` | 1 |
+
+**O5.** The native [snapshot adapter](CLIENT.md#recorded-t1-storage)
+matched 3171 ring images from the local EVM and two maximum images.
+All 283 refusals preserved the output bytes and length. Node
+23.10.0 and headless Google Chrome 159.0.8154.58 agreed with the
+C vectors on 3171 ring cases, 3188 linear cases and 371 refusals.
+The 6359 complete cases include 396 views and 5963 possible writers.
+Each possible writer returned public code 130. The private results
+include 1124 Occupied and 323 Full stops. Both hosts also matched
+250 deployment vectors with 20 successful synthetic replays across
+the two network IDs. No live endpoint was used.
+The ES module, both Wasm commands and both vector files still
+match the S14 hashes.
+
+**O6.** The [program checks](VERIFIER.md#one-interpreter-for-new-programs)
+used a single T1 and T6 pair per run. All eight programs passed in
+the long run. All eight missing proofs and both swapped proofs
+failed. Both storage changes made three stores each. The last
+change restored all the original slots. Four cases met the local
+gas budget. None of those four changed storage. The short file
+matches the first 72592 bytes of the long file. Compare SHA-256
+after generation.
+
+| File | SHA-256 |
+| --- | --- |
+| `build/profile.cases` | `f87d366848233af50a6bab264e6ab8f64e08f0d28f590d25dbc4637900f6391e` |
+| `build/profile-write.cases` | `da565357a6fd5432def49e43ca1a37349321607fe0761e9fa52bfc36ca6af0ed` |
+
+The original 32 T4 cases still match the 621357686-byte S14 file.
+The default EVM run reads every proof byte in the eight large cases.
+The [gas report](VERIFIER.md#measured-sizes-stack-depths-and-evm-gas)
+separates the data charge from the hash estimate. As a negative
+control, supply only the first 40960 bytes of the seventh profile
+record to the default reader in a separate test directory. The
+reader stopped on the short input before it reported a data charge.
+
+The [separate T7 check](LIGERO.md#retained-receipts) kept six
+receipts and rejected six short inputs, both proof swaps and a
+replay of the first proof. T1 and T6 refused T7 on all six programs.
+AddressSanitizer and UndefinedBehaviorSanitizer passed for the
+native S6 corpus and the short T4, T6 and T7 program checks.
+The [security limits](STARK.md#limits-of-the-argument) still apply.
+
 ## S14 final review
 
 Use a new directory. Start with the S1 seed below. Include all

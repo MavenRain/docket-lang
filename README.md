@@ -6,6 +6,13 @@ Start with `make check-agent` and
 laws. See the [four source examples and one local proof check](SKILL.md), [local tools](docs/MCP.md)
 and [token counts](docs/TOKENS.md). No command here authorizes a write.
 
+**O5 and O6 offline checks.** Run `make -j1 check-browser` with a
+local Chrome or Chromium executable. See [client checks](docs/CLIENT.md)
+for the recorded storage input and browser setup. Run
+`make -j1 check-profile` to check six new programs with one verifier.
+The longer `make -j1 check-profile-write` also checks two changes
+to local EVM storage. See [proof sizes and gas](docs/VERIFIER.md#one-interpreter-for-new-programs).
+
 **S14 offline review.** Run `make -j1 check` from a clean source
 directory. Allow hours for the proof cases. See [the checks and
 limits](docs/VALIDATION.md#s14-final-review) and [open items](SPEC.md#9-open-items).

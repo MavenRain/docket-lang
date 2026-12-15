@@ -4,7 +4,10 @@ import {createHash} from "node:crypto"
 import test from "node:test"
 import assert from "node:assert/strict"
 const module = new WebAssembly.Module(readFileSync("build/docket.wasm"))
-const file = openSync("build/stark.cases","r")
+const mode=process.argv[2]
+assert.ok(mode===undefined || mode==="--profile" || mode==="--profile-write")
+const suite=mode ? mode.slice(2) : "stark"
+const file = openSync("build/"+suite+".cases","r")
 const size = fstatSync(file).size
 let pos = 0
 function fill(out,offset,n) {
@@ -135,6 +138,8 @@ test("T4 uses the fixed client imports and memory",()=>{
 test("T4 native and guest proofs match without a verifier snapshot",()=>{
   let count=0, firstGet, writers=0, replays=0
   const vectors=[]
+  const identities=new Set()
+  let record, initial, previous
   while (pos<size) {
     const cmd=chunk(),fixture=chunk(),statement=chunk(),expected=chunk()
     const shape=take(3),seed=take(48),proof=take(take(4).readUInt32BE(),true)
@@ -155,6 +160,33 @@ test("T4 native and guest proofs match without a verifier snapshot",()=>{
     vectors.push(JSON.stringify({row:count,command:hex(cmd),fixture:hex(fixture),
       statement:hex(statement),output:hex(expected),shape:hex(shape),seed:hex(seed),
       bytes:proof.length,sha256:hash.digest("hex")}))
+    if (mode) {
+      // A different checked tree, with the same instance, capacity and
+      // bounds. The prior accepted root is the next authenticated input.
+      if (!record) {
+        record=cmd.subarray(0,124)
+        initial=previous=cmd.subarray(128,176)
+      }
+      assert.deepEqual(cmd.subarray(0,124),record)
+      assert.equal(cmd[127],0)
+      assert.deepEqual(shape,Buffer.alloc(3))
+      assert.deepEqual(cmd.subarray(128,176),previous)
+      assert.deepEqual(fixture.subarray(124,172),previous)
+      const root=statement.subarray(-48)
+      assert.equal(root.equals(previous),count<=6)
+      previous=root
+      identities.add(hex(expected.subarray(4,36)))
+      assert.equal(identities.size,count)
+      if (count===1) firstGet=c
+      if (count===2) {
+        assert.deepEqual(expected.subarray(36),firstGet.expected.subarray(36))
+        assert.deepEqual(fixture,firstGet.fixture)
+        assert.equal(proof.length,firstGet.proof.length)
+        assert.equal(run(0,{...c,proof:firstGet.proof}),139)
+        assert.equal(run(0,{...firstGet,proof}),139)
+        replays+=2
+      }
+    }
     if (count===21) firstGet=c
     if (count>=22 && count<=26) {
       assert.ok(!firstGet.cmd.equals(cmd) && !firstGet.statement.equals(statement))
@@ -215,7 +247,11 @@ test("T4 native and guest proofs match without a verifier snapshot",()=>{
     }
   }
   closeSync(file)
-  assert.deepEqual([count,writers,replays],[32,15,10])
-  writeFileSync("build/stark.vectors.jsonl",vectors.join("\n")+"\n")
+  if (mode) {
+    const n=mode==="--profile-write"?8:6
+    assert.deepEqual([count,writers,replays],[n,n,2])
+    assert.deepEqual(previous,initial)
+  } else assert.deepEqual([count,writers,replays],[32,15,10])
+  writeFileSync("build/"+suite+".vectors.jsonl",vectors.join("\n")+"\n")
   console.log("S9 Node peak RSS KiB",process.resourceUsage().maxRSS,"writers closed",writers,"replays",replays)
 })

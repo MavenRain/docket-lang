@@ -1,5 +1,23 @@
 # docket-lang status
 
+## O5 and O6 offline checks
+
+- **O5.** The [native adapter](CLIENT.md#recorded-t1-storage) reconstructs
+  S6 snapshots from physical T1 words. The [browser check](CLIENT.md#local-browser-check)
+  compares all 6730 client and 250 deployment cases in local Chrome.
+  Production transport, endpoint identity, permission and funding
+  eligibility remain open. Keep automatic funding off.
+- **O6.** [Eight new programs](VERIFIER.md#one-interpreter-for-new-programs)
+  use one verified T1 and one T6. Both local storage changes cost
+  more than 23 billion gas each. Neither fits the 30 million gas
+  comparison budget. [T7](LIGERO.md#retained-receipts) stays separate.
+  The test proofs have no production entropy, zero knowledge guarantee
+  or 128-bit quantum soundness argument.
+
+See [the validation record](VALIDATION.md#o5-and-o6-offline-checks).
+The [open items](../SPEC.md#9-open-items) still apply. No live
+operation is enabled.
+
 ## S14 final review
 
 Use [the offline gate and reference checks](VALIDATION.md#s14-final-review).

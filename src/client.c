@@ -45,6 +45,15 @@ static int record(const Byte *p, Profile *out) {
   return 1;
 }
 
+#ifndef __wasm__
+int client_ring_profile(const Byte *bytes, size_t n, Profile *out) {
+  Profile p;
+  if (!bytes || !out || n!=RECORD || !record(bytes,&p) || !p.bounded) return 0;
+  *out=p;
+  return 1;
+}
+#endif
+
 static size_t slot(Profile p, size_t h, size_t i) {
   if (p.bounded && i>=p.capacity-h) return i-(p.capacity-h);
   return h+i;

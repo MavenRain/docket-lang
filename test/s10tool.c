@@ -399,14 +399,33 @@ static int evm_exec_frame(Evm *e, const Asm *a, const B *input, size_t length,
   return reverted;
 }
 
+static uint64_t data_gas(const B *input, size_t length) {
+  uint64_t gas = 0;
+  for (size_t i = 0; i < length; i++) gas += input[i] ? 16 : 4;
+  return gas;
+}
+
+/* Charge every proof byte, even for cases too large for the local EVM.
+   A partial file must not pass as an estimate. */
+static uint64_t proof_data_gas(FILE *f, uint32_t remaining) {
+  B chunk[16384];
+  uint64_t gas = 0;
+  while (remaining) {
+    size_t n = remaining < sizeof chunk ? remaining : sizeof chunk;
+    CHECK(fread(chunk, 1, n, f) == n);
+    gas += data_gas(chunk, n);
+    remaining -= (uint32_t)n;
+  }
+  return gas;
+}
+
 static void evm_run(Evm *e, const Asm *a, const B *input, size_t length, unsigned value) {
   memset(e->warm, 0, sizeof e->warm);
   e->warm_verifier = 0;
   e->steps = e->exec_gas = e->mem_gas = 0;
   e->peak_mem = 0;
   e->max_sp = e->sloads = e->sstores = e->staticcalls = e->sha3s = 0;
-  e->calldata_gas = 0;
-  for (size_t i = 0; i < length; i++) e->calldata_gas += input[i] ? 16 : 4;
+  e->calldata_gas = data_gas(input, length);
   e->reverted = evm_exec_frame(e, a, input, length, value, 0, e->self_addr, e->ret_buf, sizeof e->ret_buf, &e->ret_len);
   e->total_gas = 21000ull + e->calldata_gas + e->exec_gas;
 }
@@ -823,6 +842,43 @@ static void check_q10_q5_direct(const B verifier_bytes[20]) {
   }
 }
 
+/* PDF pages 1 and 4. The first two O6 calls differ only in their key
+   literals. Their reply, roots and proof length agree. Pair each valid
+   call and statement with the other proof, in both directions. */
+static void swap_proofs(Evm *evm, const Asm *t1, const B *cmd, size_t n,
+                        const B *stmt, size_t m, const B *proof, size_t z,
+                        B *in6, B *in1) {
+  static B first[COMMAND_MAX], statement[A_PUBLIC], saved[1024];
+  static size_t first_n, first_m, first_z;
+  CHECK(n <= sizeof first && m <= sizeof statement && z <= sizeof saved);
+  if (g_row == 1) {
+    first_n = n; first_m = m; first_z = z;
+    memcpy(first, cmd, n);
+    memcpy(statement, stmt, m);
+    memcpy(saved, proof, z);
+    return;
+  }
+  CHECK(first_n == n && first_m == m && first_z == z && memcmp(first, cmd, n));
+  CHECK(!memcmp(first, cmd, RECORD + 52) && memcmp(statement, stmt, m));
+  const B *a, *b, *root_a, *root_b;
+  size_t len_a, len_b;
+  extract_stmt_tail(statement, m, &a, &len_a, &root_a);
+  extract_stmt_tail(stmt, m, &b, &len_b, &root_b);
+  CHECK(len_a == len_b && !memcmp(a, b, len_a) && !memcmp(root_a, root_b, 48));
+  for (unsigned i = 0; i < 2; i++) {
+    const B *call = i ? cmd : first, *s = i ? stmt : statement, *wrong = i ? saved : proof;
+    CHECK(s9_verify_mem(call, n, s, m, wrong, z, 0, 0) == T4_INVALID);
+    size_t size = build_t6_input(in6, call + RECORD, n - RECORD, s, m, wrong, z);
+    evm_run(evm, evm->t6_code, in6, size, 0);
+    CHECK(evm->reverted && evm->ret_len == 1 && evm->ret_buf[0] == BAD_PROOF);
+    size = build_t1v_input(in1, call + RECORD, n - RECORD, a, len_a, root_a, wrong, z);
+    evm_run(evm, t1, in1, size, 0);
+    CHECK(evm->reverted && evm->ret_len == 1 && evm->ret_buf[0] == BAD_PROOF &&
+          evm->staticcalls == 1 && evm->sstores == 0);
+    g_replays++;
+  }
+}
+
 #ifdef DOCKET_LIGERO
 #include "ligero.inc"
 #endif
@@ -830,13 +886,17 @@ int main(int argc, char **argv) {
 #ifdef DOCKET_LIGERO
   if (argc >= 2 && !strcmp(argv[1], "--ligero")) return ligero_cases(argc - 2, argv + 2);
 #endif
-  int run_row18 = 0;
-  for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--row18")) run_row18 = 1;
-    else { fprintf(stderr, "usage: s10tool [--row18]\n"); return 2; }
+  int run_row18 = argc == 2 && !strcmp(argv[1], "--row18");
+  int writes = argc == 2 && !strcmp(argv[1], "--profile-write");
+  int fixed = writes || (argc == 2 && !strcmp(argv[1], "--profile"));
+  if (argc != 1 && !run_row18 && !fixed) {
+    fprintf(stderr, "usage: s10tool [--row18 | --profile | --profile-write]\n");
+    return 2;
   }
-  check_field_math();
-  bench_components();
+  if (!fixed) {
+    check_field_math();
+    bench_components();
+  }
 
   B verifier_bytes[20] = {0};
   verifier_bytes[0] = 0xd6; verifier_bytes[19] = 0x56;
@@ -844,9 +904,19 @@ int main(int argc, char **argv) {
   memcpy(vpad + 12, verifier_bytes, 20);
   U256 ver_u256 = word_load(vpad);
 
-  check_q10_q5_direct(verifier_bytes);
+  static Target t6, t1v;
+  static Evm accepted;
+  B record[RECORD];
+  if (fixed) {
+    /* Emit once before opening the corpus. No tree or proof is an input
+       to the two emitters. Start at the all-zero storage image. */
+    Profile ring = {{D_NAT, D_NAT, D_NAT, D_UNIT}, 1, 2};
+    CHECK(lower_t6(ring, &t6) && lower_t1_verified(ring, verifier_bytes, &t1v));
+  } else check_q10_q5_direct(verifier_bytes);
 
-  FILE *f = fopen("build/stark.cases", "rb");
+  const char *path = writes ? "build/profile-write.cases" :
+                     fixed ? "build/profile.cases" : "build/stark.cases";
+  FILE *f = fopen(path, "rb");
   CHECK(f != NULL);
   static B cmd[COMMAND_MAX + 1], fix[FIXTURE_MAX], stmt[A_PUBLIC], out[OUTPUT_MAX];
   B shape[3], seed[48];
@@ -854,13 +924,13 @@ int main(int argc, char **argv) {
   size_t row21_proof_len = 0;
 
   /* Default covers all 23 sub-100 KB S9 rows; --row18 also executes 9.7 MB Row 18 end-to-end. */
-  size_t max_buf = run_row18 ? (12u * 1024u * 1024u) : (100u * 1024u);
+  size_t max_buf = run_row18 || writes ? (12u * 1024u * 1024u) : (100u * 1024u);
   B *proof = malloc(max_buf);
   B *t6_in = malloc(max_buf + 4096);
   B *t1_in = malloc(max_buf + 4096);
   CHECK(proof && t6_in && t1_in);
 
-  unsigned verified_t6 = 0, verified_t1 = 0, real_sstore_rows = 0, oversized_rows = 0;
+  unsigned verified_t6 = 0, verified_t1 = 0, real_sstore_rows = 0, oversized_rows = 0, fits = 0;
   size_t cmd_len;
   while ((cmd_len = read_chunk(f, cmd, sizeof cmd)) > 0) {
     g_row++;
@@ -870,7 +940,15 @@ int main(int argc, char **argv) {
     CHECK(fread(shape, 1, 3, f) == 3 && fread(seed, 1, 48, f) == 48);
     uint32_t proof_len = read_u32(f);
 
+    CHECK(cmd_len >= RECORD + 52 && fix_len >= FIXTURE_MIN && out_len > 39);
     Profile p = profile_from_cmd(cmd);
+    if (fixed) {
+      CHECK(cmd[127] == 0 && p.bounded && p.capacity == 2 &&
+            !cmd[56] && !cmd[57] && !cmd[58] && !shape[0] && !shape[1] && !shape[2]);
+      if (g_row == 1) memcpy(record, cmd, RECORD);
+      CHECK(!memcmp(record, cmd, RECORD) && !memcmp(record, fix, RECORD));
+      CHECK(proof_len <= max_buf && out[37] == 1 && out[38] == NO_T6);
+    }
     const B *base_call = cmd + RECORD;
     size_t base_len = cmd_len - RECORD;
 
@@ -890,15 +968,14 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    /* Proofs exceeding max_buf (9.7 MB .. 213.7 MB):
-       report honest EVM calldata + measured Keccak-384 gas limits without hiding or bypassing! */
+    /* Count data exactly. Keep the hash estimate separate from execution. */
     if (proof_len > max_buf) {
-      CHECK(!fseek(f, (long)proof_len, SEEK_CUR));
-      uint64_t cd_gas_est = (uint64_t)proof_len * 16ull; /* upper bound nonzero calldata */
+      uint64_t charge = proof_data_gas(f, proof_len);
+      CHECK(charge >= 4ull * proof_len && charge <= 16ull * proof_len && charge > 30000000);
       uint64_t k384_blocks = (proof_len + 103ull) / 104ull;
       uint64_t k384_gas_est = k384_blocks * g_k384_block_gas;
-      printf("T6 row %2u size %9u B: EXCEEDS EVM 30M block gas (calldata <=%llu gas, leaf K384 ~%llu gas)\n",
-             g_row, proof_len, (unsigned long long)cd_gas_est, (unsigned long long)k384_gas_est);
+      printf("T6 row %2u size %9u B exceeds local 30M budget, proof data %llu gas, leaf K384 estimate %llu gas, no EVM run\n",
+             g_row, proof_len, (unsigned long long)charge, (unsigned long long)k384_gas_est);
       oversized_rows++;
       continue;
     }
@@ -910,9 +987,7 @@ int main(int argc, char **argv) {
       row21_proof_len = proof_len;
     }
 
-    /* Emit T6 and verified T1 for this row's exact profile! */
-    static Target t6, t1v;
-    CHECK(lower_t6(p, &t6) && lower_t1_verified(p, verifier_bytes, &t1v));
+    if (!fixed) CHECK(lower_t6(p, &t6) && lower_t1_verified(p, verifier_bytes, &t1v));
     Raw empty = {0}, start_raw = {0}, want_raw = {0};
     storage_root(p, &empty, empty.root);
     raw_from_fixture(p, fix, fix_len, &start_raw);
@@ -935,7 +1010,7 @@ int main(int argc, char **argv) {
 
     /* 1. Standalone T6 verification on exact S9 vector, cross-checked against S9 C verifier. */
     unsigned ranks = shape[0], cells = (unsigned)shape[1] * 256u + shape[2];
-    if (proof_len < 100000) {
+    if (fixed || proof_len < 100000) {
       CHECK(s9_verify_mem(cmd, cmd_len, stmt, stmt_len, proof, proof_len, ranks, cells) == T4_OK);
     }
     size_t n6 = build_t6_input(t6_in, base_call, base_len, stmt, stmt_len, proof, proof_len);
@@ -1036,6 +1111,13 @@ int main(int argc, char **argv) {
     /* 2. End-to-end verified T1 -> STATICCALL T6 -> verified SSTORE (Q10 & Q5!). */
     int is_writer = (out[37] == 1 && out[38] == NO_T6);
     load_slots(&evm, &start_raw, &empty);
+    if (fixed) {
+      CHECK(!memcmp(accepted.slots, evm.slots, sizeof evm.slots));
+      if (g_row <= 2) {
+        swap_proofs(&evm, &t1v.runtime, cmd, cmd_len, stmt, stmt_len, proof, proof_len, t6_in, t1_in);
+        CHECK(!memcmp(accepted.slots, evm.slots, sizeof evm.slots));
+      }
+    }
     /* (a) Proof-free call on verified T1: writers MUST revert 130; views MUST succeed with 0 STATICCALL/SSTORE! */
     evm_run(&evm, &t1v.runtime, base_call, base_len, 0);
     if (is_writer) {
@@ -1059,7 +1141,8 @@ int main(int argc, char **argv) {
       check_slots_match(&evm, p, &start_raw, &empty);
       g_neg_t1++;
     }
-    load_slots(&evm, &start_raw, &empty);
+    if (fixed) memcpy(evm.slots, accepted.slots, sizeof evm.slots);
+    else load_slots(&evm, &start_raw, &empty);
     evm_run(&evm, &t1v.runtime, t1_in, n1, 0);
     CHECK(!evm.reverted && evm.ret_len == reply_len && !memcmp(evm.ret_buf, reply_ptr, reply_len));
     CHECK(evm.staticcalls == 1);
@@ -1074,6 +1157,13 @@ int main(int argc, char **argv) {
     verified_t1++;
     uint64_t t1_gas = evm.total_gas;
     unsigned t1_sst = evm.sstores;
+    if (t1_gas <= 30000000) fits++;
+    if (fixed) {
+      CHECK(reply_ptr[0] == (g_row == 4 ? 1 : g_row == 5 ? 2 : 0));
+      CHECK(t1_sst == (g_row > 6 ? 3u : 0u));
+      if (g_row > 6) CHECK(evm.calldata_gas > 30000000);
+      memcpy(accepted.slots, evm.slots, sizeof evm.slots);
+    }
 
     /* (c) Negative T1 controls: tampered proof, wrong CHAINID, wrong ADDRESS, wrong proposed reply,
            wrong proposed end_root, stale start_root -> ALL revert with ZERO SSTORE and intact state! */
@@ -1168,6 +1258,17 @@ int main(int argc, char **argv) {
 
   CHECK(!ferror(f) && !fclose(f));
   free(t1_in); free(t6_in); free(proof);
+  if (fixed) {
+    static const Evm initial = {0};
+    CHECK(g_row == (writes ? 8u : 6u) && verified_t6 == g_row && verified_t1 == g_row &&
+          g_q10_blocked == g_row && g_replays == 2 && !oversized_rows &&
+          real_sstore_rows == (writes ? 2u : 0u));
+    CHECK(!memcmp(accepted.slots, initial.slots, sizeof initial.slots));
+    printf("O6 one T1 and T6 pair, %u programs, %u missing proofs and %u swaps refused, "
+           "%u changes, %u within 30M gas, original slots restored\n",
+           g_row, g_q10_blocked, g_replays, real_sstore_rows, fits);
+    return 0;
+  }
   unsigned want_v = run_row18 ? 24u : 23u, want_over = run_row18 ? 7u : 8u;
   CHECK(g_row == 32 && verified_t6 == want_v && verified_t1 == want_v &&
         oversized_rows == want_over && g_replays == 4 && (!run_row18 || real_sstore_rows >= 1));

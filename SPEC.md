@@ -506,7 +506,9 @@ and count, initial root and closed writer policy (PDF pages 5 and 8).
 No T6 verifier, signature or live operation is available in S7.
 
 See [the S6 client profile](docs/CLIENT.md) for T3 and T5 offline.
-The full gate includes `make check-client`. No live adapter is enabled.
+The full gate includes `make check-client`. It checks the native
+adapter with recorded T1 words. Use `make check-browser` for a local
+browser run of the client and deployment vectors. No live adapter is enabled.
 
 T2 is a WASI deployment command for Adiri or Sepolia. Default to
 a local plan. Select an explicit network for any future live action.
@@ -625,11 +627,12 @@ template. See [the measured limits](docs/VALIDATION.md) for S1.
 Use `make check` for the full offline gate. It runs `make check-front`,
 `make check-db`, `make check-model`, `make check-storage`,
 `make check-client`, `make check-deploy`, `make check-air`,
-`make check-stark`, `make check-evm-verifier`, `make check-ligero`,
+`make check-stark`, `make check-evm-verifier`, `make check-profile`, `make check-ligero`,
 `make check-agent` and `make check-discovery` for Docket. See [format](docs/CODEBASE.md),
 [check reports](docs/CHECK-JSON.md) and [MCP](docs/MCP.md).
-It runs `make check-kit` for the isolated sample. The Docket
-driver accepts `check FILE`, `check --json FILE` and `eval FILE NAME`
+The full gate runs `make check-kit` for the isolated sample.
+Run `make check-browser` and `make check-profile-write` separately.
+The Docket driver accepts `check FILE`, `check --json FILE` and `eval FILE NAME`
 with optional scalar arguments. It embeds `domain/kernel.lang` and
 does not link target writers. The [kernel notes](docs/KERNEL.md)
 give the word and substitution arguments and the local refusal rules.
@@ -722,8 +725,8 @@ set is pending. The following work needs evidence.
 | O2 | S3 checks identity, replay, recovery and readers. Keep version 1 vectors. Test any migration and other hosts before use. | [S3 evidence](docs/VALIDATION.md) |
 | O3 | S4 gives the prefix, substitution and preflight arguments under local bounds. Preserve them for the target format. Keep equal keys, repeated edits and late failures in the gate. | [S4 model comparisons](docs/MEANING.md) |
 | O4 | S5 gives the storage, cycle, separation and projection arguments for the offline profile. Keep the version 1 tree, selectors, identity and limits in later comparisons. Before any write, check the cost of T6 and bind both roots and the result to T4. | [S5 proofs, format and limits](docs/STORAGE.md) |
-| O5 | Check production adapters and browser use. Confirm endpoint identity, operator terms and funding eligibility before any separately approved use. Automatic funding is unavailable on present evidence. | [S6 clients](docs/CLIENT.md) and [S7 fixtures](docs/DEPLOY.md) |
-| O6 | S8 to S11 measure the offline AIR, T4, T6 and T7. Large T4 proofs exceed the S10 gas budget. Before any production write, require evidence for 128-bit quantum soundness, zero knowledge, approved entropy and practical EVM gas. | Keep independent constraint, proof, EVM verifier and policy tests. Verify a new program under the same interpreter profile. |
+| O5 | Recorded T1 reads and local Chrome pass the offline checks. Check production adapters, endpoint identity, operator terms and funding eligibility before any separately approved use. Automatic funding is unavailable on present evidence. | [Client and browser checks](docs/CLIENT.md) and [S7 fixtures](docs/DEPLOY.md) |
+| O6 | New programs pass the same T1 and T6 interpreter checks. Both measured storage changes exceed the local gas budget. Before any production write, require evidence for 128-bit quantum soundness, zero knowledge, approved entropy and practical EVM gas. | Keep independent AIR, T4, T6 and T7 policy tests. Repeat the [program and gas checks](docs/VERIFIER.md#one-interpreter-for-new-programs) for any new proof format. |
 | O7 | Keep the tool and discovery checks. Verify recipients, costs, registry rules and service terms again before separate approval for any live action. | [Offline rollout](docs/ROLLOUT.md) and S14 |
 
 ## 10. Milestones

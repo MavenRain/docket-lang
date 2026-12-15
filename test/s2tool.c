@@ -236,9 +236,9 @@ int main(int argc, char **argv) {
           && sscanf(counts, "\"counts\":{\"parsed\":%u,\"typed\":%u,\"laws_discharged\":%u", &parsed, &typed, &laws) == 3
           && parsed == typed && laws > 0 && laws <= typed;
       if (ligero)
-        pass = pass && laws == 11u;
+        pass = pass && laws == (!strcmp(argv[i], "test/s11/retained.lang") ? 1u : 11u);
       else if (evm)
-        pass = pass && laws == 10u;
+        pass = pass && laws == (!strcmp(argv[i], "test/s10/profile.lang") ? 3u : 10u);
       else if (stark)
         pass = pass && laws == 10u;
       else if (air)
@@ -246,7 +246,7 @@ int main(int argc, char **argv) {
       else if (deploy)
         pass = pass && laws == 15u;
       else if (client)
-        pass = pass && laws == 8u;
+        pass = pass && laws == (!strcmp(argv[i], "test/s6/recorded.lang") ? 3u : 8u);
       else if (storage)
         pass = pass && laws == (!strcmp(argv[i], "domain/storage.lang") ? 12u : 7u);
       else if (model)

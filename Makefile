@@ -140,7 +140,7 @@ check-storage: build/langc build/s2tool build/s5tool build/evmscantool build/doc
 
 CLIENT = src/client.c src/keccak.c src/commitment.c src/front/u256.c build/runtimes.c
 CLIENT_H = src/client.h $(STORAGE_H)
-CORPUS = $(STORAGE) test/s6tool.c src/client.c build/runtimes.c
+CORPUS = $(STORAGE) test/s6tool.c src/client.c src/recorded.c build/runtimes.c
 
 build/client-gen: gen/client.c $(TARGET_LIB) $(CLIENT_H) Makefile
 	mkdir -p build
@@ -150,7 +150,7 @@ build/runtimes.c: build/client-gen
 	build/client-gen > $@.tmp
 	mv $@.tmp $@
 
-build/s6tool: $(CORPUS) test/corpus.h $(CLIENT_H) Makefile
+build/s6tool: $(CORPUS) test/corpus.h src/recorded.h $(CLIENT_H) Makefile
 	$(TCC) $(CFLAGS) -DDOCKET_S5 -DDOCKET_S6 -o $@ $(CORPUS)
 
 WASM_CC ?= /opt/homebrew/opt/llvm/bin/clang
@@ -186,7 +186,7 @@ build/docket.mjs: src/client.mjs build/docket.wasm build/docket-deploy.wasm buil
 
 .PHONY: check-client
 check-client: build/langc build/s2tool build/s6tool build/docket.mjs client-fixtures
-	build/s2tool --s6 test/s6/client.lang test/s6/bad-public.lang
+	build/s2tool --s6 test/s6/client.lang test/s6/recorded.lang test/s6/bad-public.lang
 	$(CC) $(CLANG_FLAGS) -DDOCKET_S5 -DDOCKET_S6 $(CORPUS) gen/client.c
 	$(CC) $(CLANG_FLAGS) test/notraptool.c test/esmtool.c
 	wasm-validate build/docket.wasm
@@ -239,6 +239,11 @@ check-deploy: check-plan build/docket-deploy.wasm build/docket.mjs
 	cmp build/sepolia.expected build/sepolia.actual
 	node --test test/deploy.test.mjs
 
+# Keep the default gate usable on hosts without a Chromium browser.
+.PHONY: check-browser
+check-browser: check-client check-deploy
+	node --test test/browser.mjs
+
 AIR = src/air.c src/air_input.c src/air_hash.c src/air_field.c
 SAT = test/sattool.c test/sat.c $(AIR) $(CLIENT)
 
@@ -271,6 +276,26 @@ check-stark: build/langc build/s2tool build/docket.wasm stark-fixtures
 T6TEST = test/s10tool.c $(TARGET_LIB) src/air_field.c src/stark.c src/air_input.c src/client.c build/runtimes.c
 build/s10tool: $(T6TEST) $(STARK_H) $(STORAGE_H) $(CLIENT_H) Makefile
 	$(TCC) $(CFLAGS) -DDOCKET_STARK -o $@ $(T6TEST)
+
+# Reuse a single pair of runtimes for all six programs. The extra
+# two state changes each take billions of local EVM steps.
+.PHONY: check-profile check-profile-write
+check-profile: build/langc build/s2tool build/docket.wasm build/s9tool build/s10tool build/s11tool
+	build/s2tool --s10 test/s10/profile.lang test/s10/bad-write.lang
+	build/s2tool --s11 test/s11/retained.lang test/s11/bad-route.lang
+	build/s9tool --profile
+	node test/stark.test.mjs --profile
+	build/s10tool --profile
+	build/s11tool --ligero --profile
+
+build/profile-evm: $(T6TEST) $(STARK_H) $(STORAGE_H) $(CLIENT_H) Makefile
+	$(CC) $(CFLAGS) -O2 -DDOCKET_STARK -o $@ $(T6TEST)
+
+check-profile-write: build/langc build/s2tool build/docket.wasm build/s9tool build/profile-evm
+	build/s2tool --s10 test/s10/profile.lang test/s10/bad-write.lang
+	build/s9tool --profile-write
+	node test/stark.test.mjs --profile-write
+	build/profile-evm --profile-write
 
 check-evm-verifier: build/langc build/s2tool build/evmscantool build/s10tool stark-fixtures
 	build/s2tool --s10 test/s10/verifier.lang test/s10/bad-write.lang
@@ -314,7 +339,7 @@ check-discovery: build/langc build/docket-verify build/s13tool stark-fixtures
 	build/langc check --json test/s13/verify.lang
 	build/s13tool
 
-check: check-front check-db check-model check-storage check-client check-deploy check-air check-stark check-evm-verifier check-ligero check-agent check-discovery check-kit
+check: check-front check-db check-model check-storage check-client check-deploy check-air check-stark check-evm-verifier check-profile check-ligero check-agent check-discovery check-kit
 
 clean:
 	rm -rf build

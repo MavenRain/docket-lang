@@ -15,12 +15,13 @@ static void invalid7(AirCall c,const Statement *s,T7Shape z,const B *b,size_t n)
   rejected++;
 }
 static void cross_evm(AirCall c,const Raw *raw,const Statement *s4,
-                      const Statement *s7,T7Proof pr,const B *four,size_t n4) {
+                      const Statement *s7,T7Proof pr,const B *four,size_t n4,int fixed) {
   Profile profile=profile_from_cmd(c.command);
   static Target t6,t1;
   B address[20]={0xd6},padded[32]={0};
   address[19]=0x56;
-  CHECK(lower_t6(profile,&t6) && lower_t1_verified(profile,address,&t1));
+  if (!fixed || g_row==1)
+    CHECK(lower_t6(profile,&t6) && lower_t1_verified(profile,address,&t1));
   Evm evm;
   memset(&evm,0,sizeof evm);
   evm.chain_id=word_load(c.command+4);
@@ -160,11 +161,18 @@ static double seconds(clock_t a,clock_t b) {
 }
 static int ligero_cases(int argc,char **argv) {
   int quick=argc==1 && !strcmp(argv[0],"--small");
-  if (argc && !quick) return 2;
+  int fixed=argc==1 && !strcmp(argv[0],"--profile");
+  if (argc && !quick && !fixed) return 2;
   printf("S11 T4 workspace %zu\n",t4_workspace());
-  FILE *f=fopen("build/stark.cases","rb");
+  FILE *f=fopen(fixed?"build/profile.cases":"build/stark.cases","rb");
   CHECK(f);
   static B cmd[COMMAND_MAX],fixture[FIXTURE_MAX],expected[OUTPUT_MAX],result[OUTPUT_MAX];
+  /* Keep space for a seventh receipt. A full log must not hide a replay. */
+  B receipts[7][48]={{0}},before[sizeof receipts],first_cmd[COMMAND_MAX];
+  T7Log session={receipts,0,7};
+  T7Proof saved={0};
+  Statement first_s={0};
+  AirCall first={first_cmd,0};
   Statement s4,s7;
   size_t n;
   unsigned passed=0;
@@ -201,6 +209,15 @@ static int ligero_cases(int argc,char **argv) {
     s7=s4;
     s7.bytes[10]=7;
     T7Shape z={dims[0],256u*dims[1]+dims[2],2};
+    if (fixed) {
+      CHECK(g_row<=6 && code.writer && code.profile.bounded && code.profile.capacity==2 &&
+            !z.ranks && !z.cells && !cmd[RECORD+3] && !cmd[56] && !cmd[57] && !cmd[58]);
+      if (g_row==1) {
+        memcpy(first_cmd,cmd,n);
+        first.size=n;
+        first_s=s7;
+      } else CHECK(!memcmp(first_cmd,cmd,RECORD));
+    }
     g_s9_buf=four;
     g_s9_pos=0;
     g_s9_end=n4;
@@ -215,11 +232,25 @@ static int ligero_cases(int argc,char **argv) {
     T7Stats ps,vs;
     clock_t start=clock();
     CHECK(!t7_prove(T7_FIXTURE,c,&s7,&r,z,seed,48,&pr,&ps));
-    clock_t e=clock();
+    clock_t e=clock(),verify_start=e;
     B ids[2][48];
-    T7Log log={ids,0,2};
-    CHECK(!t7_verify(c,&s7,z,pr.data,pr.size,&log,&vs) && log.count==1);
+    T7Log local={ids,0,2};
+    T7Log *log=fixed?&session:&local;
+    if (fixed) {
+      memcpy(before,receipts,sizeof before);
+      CHECK(t7_verify(c,&s7,z,pr.data,pr.size-1,log,NULL)==T7_INVALID &&
+            log->count==g_row-1 && !memcmp(before,receipts,sizeof before));
+      if (g_row==2) {
+        CHECK(saved.size==pr.size && first.size==n && memcmp(first_cmd,cmd,n));
+        /* Isolate proof binding from replay protection. */
+        invalid7(first,&first_s,z,pr.data,pr.size);
+        invalid7(c,&s7,z,saved.data,saved.size);
+      }
+      verify_start=clock();
+    }
+    CHECK(!t7_verify(c,&s7,z,pr.data,pr.size,log,&vs) && log->count==(fixed?g_row:1));
     clock_t h=clock();
+    if (fixed) CHECK(!memcmp(before,receipts,(g_row-1)*48));
     CHECK(ps.workspace==vs.workspace && ps.rows==vs.rows && ps.gates==vs.gates);
     CHECK(s9_verify_mem(cmd,n,s4.bytes,s4.size,pr.data,pr.size,z.ranks,z.cells)==T4_INVALID);
     invalid7(c,&s4,z,pr.data,pr.size);
@@ -231,16 +262,16 @@ static int ligero_cases(int argc,char **argv) {
     cmd[35]^=1;
     invalid7(c,&s7,z,pr.data,pr.size);
     cmd[35]^=1;
-    if (n4<=100000 && code.profile.bounded) cross_evm(c,&r,&s4,&s7,pr,four,n4);
+    if (n4<=100000 && code.profile.bounded) cross_evm(c,&r,&s4,&s7,pr,four,n4,fixed);
     if (g_row==1) {
       negatives(c,s7,z,pr,&r,seed);
-      CHECK(t7_verify(c,&s7,z,pr.data,pr.size,&log,NULL)==T7_INVALID && log.count==1);
-      log.capacity=1;
-      CHECK(t7_verify(c,&s7,z,pr.data,pr.size,&log,NULL)==T7_INVALID && log.count==1);
+      CHECK(t7_verify(c,&s7,z,pr.data,pr.size,log,NULL)==T7_INVALID && log->count==1);
+      T7Log full_log={log->ids,1,1};
+      CHECK(t7_verify(c,&s7,z,pr.data,pr.size,&full_log,NULL)==T7_INVALID && full_log.count==1);
       CHECK(t7_verify(c,&s7,z,pr.data,pr.size,NULL,NULL)==T7_INVALID);
     }
     printf("S11 %u t4 %zu %.6f %.6f t7 %zu %.6f %.6f workspace %zu rows %u gates %u\n",
-           g_row,n4,seconds(a,b),seconds(b,d),pr.size,seconds(start,e),seconds(e,h),
+           g_row,n4,seconds(a,b),seconds(b,d),pr.size,seconds(start,e),seconds(verify_start,h),
            ps.workspace,ps.rows,ps.gates);
     if (g_row==14 || g_row==1) {
       z.queries=1;
@@ -255,12 +286,25 @@ static int ligero_cases(int argc,char **argv) {
       free(one.data);
     }
     CHECK(!fflush(stdout));
-    free(pr.data);
+    if (fixed && g_row==1) saved=pr;
+    else free(pr.data);
     free(four);
     g_s9_buf=NULL;
     passed++;
   }
   CHECK(feof(f) && !ferror(f) && !fclose(f));
+  if (fixed) {
+    CHECK(g_row==6 && passed==6 && closed==6 && programs==6 && cross==6 &&
+          sorts==1 && !direct && occupied==1 && full==1 && session.count==6);
+    T7Shape z={0,0,2};
+    memcpy(before,receipts,sizeof before);
+    CHECK(t7_verify(first,&first_s,z,saved.data,saved.size,&session,NULL)==T7_INVALID &&
+          session.count==6 && !memcmp(before,receipts,sizeof before));
+    free(saved.data);
+    printf("O6 T7 retained 6 receipts, 6 bad attempts and 2 proof swaps refused, "
+           "first replay refused with space left, 6 T6 and T1 route checks\n");
+    return 0;
+  }
   printf("S11 %u/32 writers %u sorts %u direct %u programs %u Occupied %u Full %u refusals %u EVM %u\n",
          passed,closed,sorts,direct,programs,occupied,full,rejected,cross);
   CHECK(g_row==32 && cross==23 && occupied && full && programs);

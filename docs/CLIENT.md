@@ -113,3 +113,56 @@ No indirect call or reachable trap opcode is needed. The JS scan
 checks the restricted source form. Public decoders guard host calls.
 The scans and finite comparisons do not prove the compiler, runtime,
 host isolation, cryptographic strength or browser portability.
+
+## Recorded T1 storage
+
+Run `make -j1 check-client`. The native adapter in
+[`recorded.h`](../src/recorded.h) accepts decoded physical words.
+Give `recorded_snapshot` an independent version 1 ring record and
+a nonzero 32-byte block hash. Supply the chain ID, address, runtime
+bytes and exactly `261 + 2 * capacity` consecutive slots from index
+zero. Each slot and the code must refer to this block. The host must
+pair each reply with its request and supply the exact buffer lengths.
+Keep the input, output and length buffers separate.
+
+The adapter checks the runtime digest against the record and the
+same table of 1024 runtimes that the client uses. It removes the
+empty root mask, checks the word padding and reconstructs the map
+and ring. It checks the complete image against its root, including
+vacant ranks and cells outside the live queue. A present zero stays
+present. Only then can it return a private snapshot of up to 12596
+bytes. On error it leaves the output and the length unchanged.
+
+| Code | Cause |
+| --- | --- |
+| 129 | Invalid storage image or commitment |
+| 133 | Invalid record, block pin, chain, address or runtime |
+| 134 | Mixed blocks or missing, extra or unordered slots |
+| 135 | Missing output, missing length or short output buffer |
+| 136 | Missing read set, code or slot array |
+
+Pass the snapshot to the S6 client. It checks the requested root
+separately and can still reject a stale call (131). The adapter has
+no transport. A consistent recording cannot authenticate a provider,
+prove inclusion or show that the block is current.
+
+## Local browser check
+
+Run `make -j1 check-browser` with Chrome or Chromium installed.
+Set `DOCKET_BROWSER` to the executable path to change the default
+(Google Chrome on macOS and `chromium` elsewhere). This target
+runs the client and deployment checks first. It then opens a local
+page with a temporary profile. The page embeds the built ES module,
+both Wasm commands and both sets of vectors. It permits no connection
+from the page. No server, key or browser extension is needed.
+
+Node and the browser use the [same independent checks](../test/client-corpus.mjs).
+Compare the public reply, private proposal, typed result and full
+state with the C vectors. Require code 130 for each possible writer.
+Check all seven direct operations and the 256-bit word limits.
+Reject overlapping spans, addresses that wrap and short snapshots.
+Check that a valid snapshot still works after a refusal. Reject a
+changed or swapped command and check all five imports. Compare every S7
+plan or replay byte and require a closed synthetic record on replay
+success. The test reports the browser version and input hashes.
+This run covers one browser build and synthetic network data.

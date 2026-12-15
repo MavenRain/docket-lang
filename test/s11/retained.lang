@@ -1,0 +1,26 @@
+def recordReceipt : Flag -> Flag -> Prod Flag Flag -> Prod Nat (Prod Flag Flag) :=
+  fun (valid isB : Flag) (seen : Prod Flag Flag) =>
+    flagIf valid
+      (flagIf isB
+        (flagIf (second seen) (pair 139 seen) (pair 0 (pair (first seen) flagYes)))
+        (flagIf (first seen) (pair 139 seen) (pair 0 (pair flagYes (second seen)))))
+      (pair 139 seen)
+
+def acceptedA : Prod Nat (Prod Flag Flag) :=
+  recordReceipt flagYes flagNo (pair flagNo flagNo)
+def refusedB : Prod Nat (Prod Flag Flag) :=
+  recordReceipt flagNo flagYes (second acceptedA)
+def acceptedB : Prod Nat (Prod Flag Flag) :=
+  recordReceipt flagYes flagYes (second refusedB)
+
+-- PDF pages 4 and 6. Two different programs may give the same reply.
+-- Model membership for their two distinct T7 receipts with room to spare.
+-- Admit the first. Reject a bad second proof, then accept the valid one.
+-- Retain both receipts when the first proof returns.
+def lawRetained : Path
+  (Prod (Prod Nat (Prod Flag Flag)) (Prod (Prod Nat (Prod Flag Flag))
+    (Prod (Prod Nat (Prod Flag Flag)) (Prod Nat (Prod Flag Flag)))))
+  (pair acceptedA (pair refusedB (pair acceptedB
+    (recordReceipt flagYes flagNo (second acceptedB)))))
+  (pair (pair 0 (pair flagYes flagNo)) (pair (pair 139 (pair flagYes flagNo))
+    (pair (pair 0 (pair flagYes flagYes)) (pair 139 (pair flagYes flagYes))))) := refl

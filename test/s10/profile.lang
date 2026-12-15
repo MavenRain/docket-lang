@@ -1,0 +1,50 @@
+-- One interpreter and two distinct checked program identities.
+-- Route 0 means absent. Route 4 means a T6-verified T4 for the given
+-- proof identity. Check that identity against the proposed call.
+def noReply : Option Nat := none
+def checkedWriter : (S : Type 0) -> Nat -> Nat -> Nat -> Nat -> Option Nat ->
+  S -> S -> Prod Nat (Prod (Option Nat) S) :=
+  fun (S : Type 0) (route tree proven stop : Nat) (r : Option Nat) (old new : S) =>
+    flagIf (natEq route 0) (pair 130 (pair noReply old))
+      (flagIf (natEq route 4)
+        (flagIf (natEq tree proven)
+          (flagIf (natEq stop 0) (pair 0 (pair r new)) (pair stop (pair noReply old)))
+          (pair 139 (pair noReply old)))
+        (pair 139 (pair noReply old)))
+
+-- PDF pages 1, 4 and 6. Same inputs and result. Swap just the proof.
+def lawProgramBinding : Path ((S : Type 0) -> S -> S -> Option Nat ->
+  Prod (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S)))
+       (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S))))
+  (fun (S : Type 0) (old new : S) (r : Option Nat) =>
+    pair (pair (checkedWriter S 4 17 17 0 r old new) (checkedWriter S 4 18 18 0 r old new))
+         (pair (checkedWriter S 4 17 18 0 r old new) (checkedWriter S 4 18 17 0 r old new)))
+  (fun (S : Type 0) (old new : S) (r : Option Nat) =>
+    pair (pair (pair 0 (pair r new)) (pair 0 (pair r new)))
+         (pair (pair 139 (pair noReply old)) (pair 139 (pair noReply old)))) := refl
+
+-- PDF pages 4, 7 and 8. A stop can return only after verification.
+def lawCheckedStops : Path ((S : Type 0) -> S -> S -> Option Nat ->
+  Prod (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S)))
+       (Prod (Prod Nat (Prod (Option Nat) S)) (Prod Nat (Prod (Option Nat) S))))
+  (fun (S : Type 0) (old new : S) (r : Option Nat) =>
+    pair (pair (checkedWriter S 4 17 17 1 r old new) (checkedWriter S 4 17 17 2 r old new))
+         (pair (checkedWriter S 0 17 17 1 r old new) (checkedWriter S 7 17 17 2 r old new)))
+  (fun (S : Type 0) (old new : S) (r : Option Nat) =>
+    pair (pair (pair 1 (pair noReply old)) (pair 2 (pair noReply old)))
+         (pair (pair 130 (pair noReply old)) (pair 139 (pair noReply old)))) := refl
+
+def charge : Nat -> Nat -> Option Nat := fun (n rate : Nat) =>
+  bind (mulFits n rate) (fun (b : MulFits n rate) => some (natMul n rate b))
+def dataGas : Nat -> Nat -> Option Nat := fun (zeros others : Nat) =>
+  bind (charge zeros 4) (fun (a : Nat) =>
+    bind (charge others 16) (fun (b : Nat) =>
+      bind (addFits a b) (fun (c : AddFits a b) => some (natAdd a b c))))
+
+-- PDF pages 5 and 6. The EVM cost is a separate target limit.
+-- Count data only. An all-zero proof can already exceed the local budget.
+def lawDataCost : Path (Prod (Prod (Option Nat) (Option Nat)) (Prod (Option Nat) (Option Nat)))
+  (pair (pair (dataGas 1 1) (dataGas 7500000 0))
+        (pair (dataGas 0 1875001) (dataGas 9710968 0)))
+  (pair (pair (some 20) (some 30000000))
+        (pair (some 30000016) (some 38843872))) := refl

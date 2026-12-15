@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {spawnSync} from "node:child_process"
+import {checkPlans} from "./client-corpus.mjs"
 import {loadCommand,loadDeploy,planDigest,dryRun,request,view,snapshotService} from "../build/docket.mjs"
 
 const binary=readFileSync("build/docket-deploy.wasm")
@@ -33,6 +34,17 @@ function replies(b) { return b.toString().trimEnd().split("\n").map(s=>JSON.pars
 function fixture(rows) {
   return Buffer.from(rows.map((result,id)=>JSON.stringify({jsonrpc:"2.0",id,result})+"\n").join(""))
 }
+test("portable plan and replay comparisons",()=>{
+  console.log(checkPlans(planner,corpus))
+  assert.throws(()=>checkPlans(planner,corpus.subarray(0,1)),/plan block length/)
+  const wrong={code:0,run:(a,b)=>{
+    const r=planner.run(a,b)
+    r.bytes[0]^=1
+    return r
+  }}
+  assert.throws(()=>checkPlans(wrong,corpus),/plan 0 byte 0/)
+})
+
 test("only the scanned local command links",()=>{
   assert.equal(planner.code,0)
   const names=WebAssembly.Module.imports(new WebAssembly.Module(binary))

@@ -79,6 +79,9 @@ static void vectors(unsigned n, unsigned m, const B *want, unsigned expected) {
   CHECK(t4_run(T4_PROVE,call,&s,&raw,ranks,cells,NULL)==T4_ENTROPY);
   CHECK(t4_run(T4_FIXTURE,call,&s,&raw,ranks,cells,NULL)==T4_ENTROPY);
   for (unsigned i=0;i<48;i++) seed[i]=(B)(row+17*i);
+  long before=ftell(cases);
+  CHECK(before>=0 && t4_run(T4_PROVE,call,&s,&raw,ranks,cells,seed)==T4_ENTROPY);
+  CHECK(ftell(cases)==before);
   if (row==1) bad_input();
   blob(cmd,n);
   blob(fixture,m);
@@ -472,9 +475,96 @@ static void arithmetic(void) {
     a=fp_add(x,b);
   }
 }
-int main(void) {
+/* O6, PDF pages 1, 4 to 8. All programs have the same record and
+   resource bounds. Only the two optional transactions change the head.
+   Keep these vectors separate from the S9 and S11 reference files. */
+static void profile_cases(int writes) {
+  const U256 item={{63,0,0,0}};
+  for (unsigned key=17;key<=18;key++) {
+    begin(2,0);
+    cmd[176]=D_OPT_NAT;
+    unsigned get=request(0); literal(key);
+    unsigned erase=request(2); literal(key);
+    finish(1);
+    length_at(erase); length_at(get);
+    vectors(next,m,NULL,0);
+    writer_result(0,1,NULL,&raw);
+  }
+  /* Read a tentative insertion before removing it. */
+  begin(2,0);
+  cmd[176]=D_OPT_NAT;
+  unsigned put=request(1); literal(17); literal(63);
+  unsigned get=request(0); literal(17);
+  unsigned erase=request(2); literal(17);
+  finish(1);
+  length_at(erase); length_at(get); length_at(put);
+  vectors(next,m,NULL,0);
+  writer_result(0,1,&item,&raw);
+
+  /* Both components have tentative edits before either stop. */
+  for (unsigned stop=1;stop<=2;stop++) {
+    begin(2,0);
+    put=request(1); literal(17); literal(63);
+    unsigned push=request(131); literal(63);
+    if (stop==1) {
+      unsigned guard=request(129); literal(17); literal(9);
+      finish(255); length_at(guard);
+    } else {
+      unsigned again=request(131); literal(63);
+      unsigned extra=request(131); literal(9);
+      finish(255); length_at(extra); length_at(again);
+    }
+    length_at(push); length_at(put);
+    vectors(next,m,NULL,0);
+    writer_result(stop,0,NULL,&raw);
+  }
+  /* This fixture takes the read arm. Its other arm can write. */
+  begin(2,0);
+  get=request(0); literal(18);
+  unsigned split=split_option();
+  finish(255);
+  put=request(1); literal(19); literal(64);
+  finish(255); length_at(put); length_at(split); length_at(get);
+  vectors(next,m,NULL,0);
+  writer_result(0,0,NULL,&raw);
+
+  if (!writes) return;
+  /* The abstract queue is empty after each transaction. The raw
+     head moves to slot one, then wraps to zero on the next call. */
+  for (unsigned head=0;head<2;head++) {
+    begin(2,0);
+    raw.head=head;
+    supply();
+    cmd[176]=D_OPT_NAT;
+    unsigned push=request(131); literal(63+head);
+    unsigned pop=request(4);
+    finish(0); length_at(pop); length_at(push);
+    vectors(next,m,NULL,0);
+    Raw expected={0};
+    expected.head=1-head;
+    U256 value={{63+head,0,0,0}};
+    writer_result(0,1,&value,&expected);
+  }
+}
+
+int main(int argc, char **argv) {
+  int writes=argc==2 && !strcmp(argv[1],"--profile-write");
+  int fixed=writes || (argc==2 && !strcmp(argv[1],"--profile"));
+  if (!fixed && argc!=1) return 2;
   arithmetic();
   CHECK(air_emit(&blocks));
+  if (fixed) {
+    const char *tmp=writes?"build/profile-write.cases.tmp":"build/profile.cases.tmp";
+    const char *dest=writes?"build/profile-write.cases":"build/profile.cases";
+    cases=fopen(tmp,"w+b");
+    CHECK(cases);
+    profile_cases(writes);
+    CHECK(row==(writes?8u:6u) && closed==row);
+    CHECK(!fclose(cases) && !rename(tmp,dest));
+    air_release(&blocks);
+    printf("O6 T4 proofs %u, writers closed %u, missing entropy refused\n",row,closed);
+    return 0;
+  }
   cases=fopen("build/stark.cases.tmp","w+b");
   CHECK(cases);
   common();

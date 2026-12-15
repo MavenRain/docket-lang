@@ -5,6 +5,22 @@ gate. Use [the C API](../src/ligero.h) only on public test fixtures.
 It has no production entropy source. It cannot authorize a write.
 The 128-bit quantum goal is unmet.
 
+## Retained receipts
+
+Run `make -j1 check-profile`. The last step invokes
+`build/s11tool --ligero --profile` on the [six short programs](VERIFIER.md#one-interpreter-for-new-programs).
+It makes independent T7 fixture proofs with two queries. Keep one
+log with space for seven receipts. Before each success, check that
+a truncated proof leaves the entire log unchanged. After six
+successes, replay the first proof with its original call and
+statement. The verifier must refuse it with space still available.
+
+In separate empty logs, swap the first two proofs in both directions.
+This checks the program binding without a prior receipt. The local
+EVM rejects all six valid T7 proofs in T6 and in the verified T1.
+These attempts must make no stores. A successful T7 check never
+authorizes a retry on another route.
+
 ## What the proof covers
 
 Bind the exact [13 fields](AIR.md#public-boundary) in SPEC section 7.

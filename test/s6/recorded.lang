@@ -1,0 +1,49 @@
+def deliver : (S : Type 0) -> Flag -> Flag -> Flag -> Flag -> Flag ->
+    Nat -> Nat -> S -> S -> Prod Nat (Prod Nat S) :=
+  fun (S : Type 0) (available identity complete valid fits : Flag)
+      (n m : Nat) (old image : S) =>
+    flagIf available
+      (flagIf identity
+        (flagIf complete
+          (flagIf valid
+            (flagIf fits (pair 0 (pair m image)) (pair 135 (pair n old)))
+            (pair 129 (pair n old)))
+          (pair 134 (pair n old)))
+        (pair 133 (pair n old)))
+      (pair 136 (pair n old))
+
+-- PDF pages 5 and 6. Keep the entire host output, including its size,
+-- on a missing observation, an identity error or a mixed response.
+def lawReadSet : Path ((S : Type 0) -> S -> S -> Nat -> Nat ->
+  Prod (Prod Nat (Prod Nat S)) (Prod (Prod Nat (Prod Nat S)) (Prod Nat (Prod Nat S))))
+  (fun (S : Type 0) (old image : S) (n m : Nat) =>
+    pair (deliver S flagNo flagYes flagYes flagYes flagYes n m old image)
+      (pair (deliver S flagYes flagNo flagYes flagYes flagYes n m old image)
+            (deliver S flagYes flagYes flagNo flagYes flagYes n m old image)))
+  (fun (S : Type 0) (old image : S) (n m : Nat) =>
+    pair (pair 136 (pair n old))
+      (pair (pair 133 (pair n old)) (pair 134 (pair n old)))) := refl
+
+-- PDF pages 5 and 8. Publish the snapshot only after a complete check.
+def lawSnapshot : Path ((S : Type 0) -> S -> S -> Nat -> Nat ->
+  Prod (Prod Nat (Prod Nat S)) (Prod (Prod Nat (Prod Nat S)) (Prod Nat (Prod Nat S))))
+  (fun (S : Type 0) (old image : S) (n m : Nat) =>
+    pair (deliver S flagYes flagYes flagYes flagNo flagYes n m old image)
+      (pair (deliver S flagYes flagYes flagYes flagYes flagNo n m old image)
+            (deliver S flagYes flagYes flagYes flagYes flagYes n m old image)))
+  (fun (S : Type 0) (old image : S) (n m : Nat) =>
+    pair (pair 129 (pair n old))
+      (pair (pair 135 (pair n old)) (pair 0 (pair m image)))) := refl
+
+def slotWord : Nat -> Nat -> Prod Nat (Option Nat) :=
+  fun (present value : Nat) =>
+    flagIf (natEq present 1) (pair 0 (some value))
+      (flagIf (natEq present 0) (pair (flagIf (natEq value 0) 0 129) none)
+        (pair 129 none))
+
+-- PDF pages 5 and 8. Present zero, absence and malformed slots differ.
+def lawCellWord : Path
+  (Prod (Prod Nat (Option Nat)) (Prod (Prod Nat (Option Nat))
+    (Prod (Prod Nat (Option Nat)) (Prod Nat (Option Nat)))))
+  (pair (slotWord 1 0) (pair (slotWord 0 0) (pair (slotWord 0 7) (slotWord 2 0))))
+  (pair (pair 0 (some 0)) (pair (pair 0 none) (pair (pair 129 none) (pair 129 none)))) := refl

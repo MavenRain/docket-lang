@@ -248,7 +248,7 @@ static void compare_frame(Profile p, const Frame *f, const Frame *canonical, con
   storage_root(p,&t,t.root);
   TEST(!memcmp(&t,&q->after,sizeof t));
 #ifdef DOCKET_S6
-  vector(p,f->b,f->n,r,q,digest,&target.runtime,0);
+  vector(p,f->b,f->n,r,q,digest,&target.runtime,vm.slots,0);
 #endif
 }
 
@@ -280,7 +280,7 @@ static void reject(const Frame *f, unsigned why) {
   /* The damaged physical words have a separate encoding in T1. */
   if (why==BAD_INPUT || why==RESOURCE ||
       (why==STALE && memcmp(f->b+4,supplied.root,48)))
-    vector(current,f->b,f->n,&supplied,NULL,NULL,&target.runtime,why);
+    vector(current,f->b,f->n,&supplied,NULL,NULL,&target.runtime,NULL,why);
 #endif
 }
 
@@ -327,7 +327,7 @@ static void run_large(const unsigned char *input, size_t n, int bad, int writer)
     compare_frame(p,&f,&f,&supplied,&q);
     return;
   }
-  vector(p,input,n,&supplied,NULL,NULL,&target.runtime,BAD_INPUT);
+  vector(p,input,n,&supplied,NULL,NULL,&target.runtime,NULL,BAD_INPUT);
 #else
   (void)bad;
   (void)writer;

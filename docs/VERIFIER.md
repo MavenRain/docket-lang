@@ -168,11 +168,15 @@ Single field primitives cost 8 gas (`ADDMOD`), 8 gas (`MULMOD`), 20 gas
 (`sub_fp`), and 9 gas (canonical `< p` check).
 
 The 32 S9 vectors come from `build/stark.cases`. The default run
-executes 23 ring cases and rejects the linear case. It reports costs
-for eight larger cases without a full EVM run. The separate
-`--row18` run executes one of those eight. The last row of the table
-gives estimates for the other seven. Use 30 million gas as a local
-comparison budget. The tests do not measure a live block limit.
+executes 23 ring cases and rejects the linear case. It counts the
+actual proof bytes in eight larger cases at 4 gas per zero byte and
+16 per other byte. These charges range from 154,480,900 gas in
+row 18 to 3,398,925,696 gas in row 29. They exclude the rest of
+the call and all execution. The test estimates the leaf hash cost
+separately. The `--row18` run executes one of those eight. The
+last row of the table gives estimates for the other seven. Use
+30 million gas as a local comparison budget. The tests do not
+measure a live block limit.
 
 | S9 vector class | Proof size | T6 steps | T6 total gas | T1+T6 total gas | Peak mem | `SSTORE` | Fits 30M gas? |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -183,6 +187,58 @@ comparison budget. The tests do not measure a live block limit.
 | Row 17 (linear mode, `cap=0`) | 696 B | rejected | rejected (`139`) | n/a | n/a | 0 | Ring rejects linear |
 | Row 18 (`head=1 -> 0`, 1 `DS` sponge, 303,449 fields; `--row18`) | 9,710,968 B | 7,578,932,998 | 23,562,710,558 | 23,746,760,144 | 260,096 B | 3 | No (785x) |
 | Rows 19, 20, 25, 29 to 32 (nonempty Keccak-384 trees) | 19.4 MB to 213.7 MB | >15B | >41B to >453B | >41B to >453B | >260 KB | n/a | No (1,370x to 15,100x+) |
+
+## One interpreter for new programs
+
+Run `make -j1 check-profile` for rows 1 to 6 below. Run
+`make -j1 check-profile-write` for the same six rows and two
+changes to local storage. The second command uses an optimized
+host EVM and takes longer. Both commands keep the original S9
+vectors in a separate file.
+
+Use one capacity-two ring with Nat keys, values and items. Use one
+record, one set of bounds and one resource profile. The EVM test
+emits and scans the verified T1 and its pinned T6 before it opens
+the file of programs. Neither emitter receives a program. Check
+the independent AIR constraints and compare the TinyCC and Wasm
+proofs byte for byte. Require a distinct identity for each program.
+The first two have equal start and end roots, results and proof
+lengths. Swap just their proofs in both directions. Require refusal
+in C, Wasm, T6 and the verified T1. No slot can change on refusal.
+
+All programs can write. Without a proof each must return 130.
+With a valid T4 proof each must call T6 once, even on a stop or
+when the selected branch only reads. Rows 4 and 5 must discard
+both the tentative map change and the queue change. Carry the
+accepted slots from one call to the next. Check the start image
+before each call and every slot after it.
+
+| Row | Program and result | Proof bytes | T6 gas | T1 with T6 gas | Stores |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Get and erase 17, return None | 696 | 8,065,979 | 8,732,609 | 0 |
+| 2 | Get and erase 18, return None | 696 | 7,821,533 | 8,488,151 | 0 |
+| 3 | Put, get and erase 17, return Some 63 | 36,216 | 93,809,722 | 94,499,067 | 0 |
+| 4 | Put, enqueue and try a guarded put, Occupied | 19,416 | 52,378,822 | 53,047,784 | 0 |
+| 5 | Put and try three enqueues, Full | 8,248 | 26,565,659 | 27,231,724 | 0 |
+| 6 | Get 18, skip the put branch, return unit | 696 | 8,324,785 | 8,992,201 | 0 |
+| 7 | Enqueue and dequeue 63, head moves to 1 | 9,618,744 | 23,340,288,196 | 23,520,961,261 | 3 |
+| 8 | Enqueue and dequeue 64, head wraps to 0 | 9,711,032 | 23,564,422,030 | 23,748,479,684 | 3 |
+
+T6 gas is the cost of a standalone call. The T1 column already
+includes T6. Use that column to compare with 30 million gas.
+Only rows 1, 2, 5 and 6 fit. Rows 7 and 8 each end with an empty
+abstract queue. Each changes the head and both root words. Row 8
+starts with the slots from row 7 and restores all the original slots.
+The separate [T7 test](LIGERO.md#retained-receipts) uses rows 1
+to 6. T7 cannot release a writer result.
+
+Count the proof data separately. Check the SHA-256 of each proof
+against `build/profile-write.vectors.jsonl` before counting zero
+bytes. There are 74,199 in row 7 and 74,867 in row 8. At 4 gas
+per zero and 16 per other byte, the proof data alone costs
+153,009,516 and 154,478,108 gas. The rest of the standalone T6
+input adds 4732 gas in each case. Both data charges already
+exceed the comparison budget before execution.
 
 ## Honest EVM limits and security accounting
 
@@ -195,20 +251,24 @@ comparison budget. The tests do not measure a live block limit.
    The offline machine executes three verified `SSTORE` instructions
    for that row (`HEAD` and `ROOT`). No chain state changes.
    Row 14 (19.9 KB, 55.5M gas) and Row 15 (72.6 KB, 181.0M gas) already
-   exceed 30M gas without any `root_of` tree. Every real state-changing
-   S9 proof authenticates at least one nonempty root (at least one `DS`
-   sponge, 9.7 MB to 213.7 MB), costing 154.5M to 3.42B gas for calldata
-   alone (5.1x to 114x the comparison budget) and 23.4B to >450B gas
-   for pure Keccak-384 leaf hashing and AIR evaluation. On-chain
-   verification of nonempty state transitions therefore requires a
-   succinct, multi-row or recursively folded STARK rather than S9's
-   linear-size wide-row opening.
+   exceed 30M gas without any `root_of` tree. The program in profile
+   row 7 uses a smaller proof than S9 row 18. Even if all 9,618,744
+   bytes were zero, the proof alone would cost 38,474,976 gas.
+   These examples give no minimum size for all programs. A change
+   to EVM execution cost alone cannot bring these proofs within
+   budget. A new format must reduce the data sent to the verifier.
 2. **Honest security accounting.** Verifying the S9 one-query test
    protocol in EVM does not establish the 128-bit quantum security goal.
    A single random query over an order-8 domain has high soundness error
-   and allows cheap Fiat-Shamir grinding. S9 has no approved production
-   entropy source, and deterministic test seeds provide no hiding. No
-   live production write or deployment is authorized by S10.
+   and allows cheap Fiat-Shamir grinding. The [interactive error
+   bound](STARK.md#limits-of-the-argument) includes a 7/8 term. It
+   assumes independent challenges. It gives no quantum random
+   oracle bound. The masking argument covers one opening. Two
+   distinct points determine a degree-one column, so additional
+   openings also need a new hiding argument. S9 has no approved
+   production entropy source. The production prover refuses even
+   a valid fixture seed. Deterministic tests give no secrecy.
+   No live production write or deployment is authorized by S10.
 3. **Host boundary and remaining scope.** `build/docket.wasm`,
    `build/docket-deploy.wasm` and `build/docket.mjs` are byte-identical
    to S9, keeping the version 1 five-import, eight-page WASI boundary
